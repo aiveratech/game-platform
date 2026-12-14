@@ -213,7 +213,22 @@ export default function App() {
     await loadLobby(); setRoomBusy(false);
   };
 
-  const loadOkeyState = async (sessionId: string) => {\n    if (!supabase) return; setOkeyBusy(true); setOkeyError("");\n    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId, action: "state" } });\n    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Oyun durumu alınamadı.");\n    else { setActiveOkeySession(sessionId); setOkeyView(data.state as OkeyView); }\n    setOkeyBusy(false);\n  };\n\n  const runOkeyAction = async (action: "start" | "draw" | "discard", extra: Record<string, string> = {}) => {\n    if (!supabase || !activeOkeySession) return; setOkeyBusy(true); setOkeyError("");\n    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId: activeOkeySession, action, ...extra } });\n    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Hamle gerçekleştirilemedi.");\n    else setOkeyView(data.state as OkeyView);\n    setOkeyBusy(false);\n  };\n  const inviteFriendToRoom = async (roomId: string, friendId: string) => {
+  const loadOkeyState = async (sessionId: string) => {
+    if (!supabase) return; setOkeyBusy(true); setOkeyError("");
+    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId, action: "state" } });
+    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Oyun durumu alınamadı.");
+    else { setActiveOkeySession(sessionId); setOkeyView(data.state as OkeyView); }
+    setOkeyBusy(false);
+  };
+
+  const runOkeyAction = async (action: "start" | "draw" | "discard", extra: Record<string, string> = {}) => {
+    if (!supabase || !activeOkeySession) return; setOkeyBusy(true); setOkeyError("");
+    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId: activeOkeySession, action, ...extra } });
+    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Hamle gerçekleştirilemedi.");
+    else setOkeyView(data.state as OkeyView);
+    setOkeyBusy(false);
+  };
+  const inviteFriendToRoom = async (roomId: string, friendId: string) => {
     if (!supabase || !friendId) return; setRoomBusy(true); setRoomError(""); setRoomNotice("");
     const { error } = await supabase.rpc("invite_friend_to_room", { _room_id: roomId, _invitee_id: friendId });
     if (error) setRoomError(error.message); else setRoomNotice("Arkadaşına oda daveti gönderildi.");
