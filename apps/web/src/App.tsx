@@ -1,8 +1,10 @@
-import { useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
 import {
-  Bell, ChevronRight, CircleHelp, Crown, Gamepad2, Menu,
-  Search, ShieldCheck, Sparkles, Users, X
+  Bell, ChevronRight, CircleHelp, Crown, Gamepad2, LogOut, Menu,
+  Search, ShieldCheck, Sparkles, Users, X, UserRound, LockKeyhole
 } from "lucide-react";
+import { supabase, supabaseConfigured } from "./lib/supabase";
 
 type Game = {
   id: string;
@@ -14,6 +16,17 @@ type Game = {
   status: "Yakında" | "Hazırlanıyor";
 };
 
+type Profile = {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+};
+
+type PlatformRole = "guest" | "player" | "moderator" | "admin" | "super_admin";
+type AuthMode = "login" | "signup" | "reset";
+
 const games: Game[] = [
   { id: "okey", name: "Okey", description: "Klasik dört kişilik masa keyfi.", players: "2–4 oyuncu", category: "Masa Oyunları", symbol: "🀄", status: "Hazırlanıyor" },
   { id: "101", name: "101 Okey", description: "Seri ve çift açma heyecanı.", players: "2–4 oyuncu", category: "Masa Oyunları", symbol: "🎴", status: "Yakında" },
@@ -24,11 +37,35 @@ const games: Game[] = [
 ];
 
 const filters = ["Tümü", "Masa Oyunları", "Kart Oyunları", "Zekâ Oyunları"] as const;
+const roleLabels: Record<PlatformRole, string> = {
+  guest: "Misafir",
+  player: "Oyuncu",
+  moderator: "Moderatör",
+  admin: "Admin",
+  super_admin: "Super Admin",
+};
 
 export default function App() {
   const [filter, setFilter] = useState<(typeof filters)[number]>("Tümü");
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [role, setRole] = useState<PlatformRole>("guest");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [profileEditing, setProfileEditing] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
+
   const visibleGames = useMemo(
     () => games.filter((game) =>
       (filter === "Tümü" || game.category === filter) &&
@@ -37,12 +74,134 @@ export default function App() {
     [filter, query],
   );
 
+  useEffect(() => {
+    if (!supabase) return;
+    const client = supabase;
+    client.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (!nextSession) {
+        setProfile(null);
+        setRole("guest");
+        setProfileEditing(false);
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id) return;
+    let active = true;
+    const loadAccount = async () => {
+      const [profileResult, roleResult] = await Promise.all([
+        supabase.from("profiles").select("id,username,display_name,avatar_url,bio").eq("id", session.user.id).maybeSingle(),
+        supabase.from("user_roles").select("role").eq("user_id", session.user.id),
+      ]);
+      if (!active) return;
+      if (profileResult.data) {
+        setProfile(profileResult.data as Profile);
+        setUsername(profileResult.data.username);
+        setDisplayName(profileResult.data.display_name ?? "");
+      }
+      if (roleResult.data?.length) {
+        const priority: PlatformRole[] = ["super_admin", "admin", "moderator", "player", "guest"];
+        const assigned = roleResult.data.map((item) => item.role as PlatformRole);
+        setRole(priority.find((item) => assigned.includes(item)) ?? "guest");
+      }
+      if (profileResult.error) setProfileError("Profil bilgileri alınamadı. Lütfen yeniden deneyin.");
+    };
+    void loadAccount();
+    return () => { active = false; };
+  }, [session]);
+
+  const openAuth = (mode: AuthMode = "login") => {
+    setAuthMode(mode);
+    setAuthError("");
+    setAuthNotice("");
+    setAuthOpen(true);
+  };
+
+  const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) return;
+    setAuthLoading(true);
+    setAuthError("");
+    setAuthNotice("");
+    try {
+      if (authMode === "signup") {
+        if (!/^[a-z0-9_]{3,24}$/.test(username.trim().toLowerCase())) {
+          setAuthError("Kullanıcı adı 3–24 karakter olmalı; yalnızca küçük harf, rakam ve alt çizgi kullanılabilir.");
+          return;
+        }
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { data: { username: username.trim().toLowerCase(), display_name: displayName.trim() } },
+        });
+        if (error) throw error;
+        if (data.session) {
+          setAuthNotice("Hesabın oluşturuldu. Hoş geldin!");
+          setAuthOpen(false);
+        } else {
+          setAuthNotice("Kayıt alındı. E-posta adresine gönderilen doğrulama bağlantısını açarak hesabını etkinleştir.");
+        }
+      } else if (authMode === "login") {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+        if (error) throw error;
+        setAuthOpen(false);
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: window.location.origin,
+        });
+        if (error) throw error;
+        setAuthNotice("Şifre yenileme bağlantısı e-posta adresine gönderildiyse kısa süre içinde ulaşacaktır.");
+      }
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "İşlem tamamlanamadı. Lütfen tekrar deneyin.");
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !session) return;
+    setProfileSaving(true);
+    setProfileError("");
+    setProfileNotice("");
+    const cleanUsername = username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(cleanUsername)) {
+      setProfileError("Kullanıcı adı 3–24 karakter olmalı; küçük harf, rakam ve alt çizgi kullanılabilir.");
+      setProfileSaving(false);
+      return;
+    }
+    const { data, error } = await supabase.from("profiles")
+      .update({ username: cleanUsername, display_name: displayName.trim() || null })
+      .eq("id", session.user.id)
+      .select("id,username,display_name,avatar_url,bio")
+      .single();
+    if (error) {
+      setProfileError(error.code === "23505" ? "Bu kullanıcı adı başka bir hesap tarafından kullanılıyor." : error.message);
+    } else {
+      setProfile(data as Profile);
+      setProfileEditing(false);
+      setProfileNotice("Profilin güncellendi.");
+    }
+    setProfileSaving(false);
+  };
+
+  const signOut = async () => {
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) setProfileError(error.message);
+  };
+
   return (
     <div className="app-shell">
       <header className="topbar">
         <a className="brand" href="/" aria-label="Ana sayfa">
           <span className="brand-mark"><Gamepad2 size={23} /></span>
-          <span>OYUN<span className="brand-accent">ARENA</span><small>OYUNUN BULUŞMA NOKTASI</small></span>
+          <span>GAME<span className="brand-accent">VERSE</span><small>OYUNUN BULUŞMA NOKTASI</small></span>
         </a>
         <nav className={menuOpen ? "nav-links open" : "nav-links"}>
           <a href="#games" onClick={() => setMenuOpen(false)}>Oyunlar</a>
@@ -50,13 +209,44 @@ export default function App() {
           <a href="#about" onClick={() => setMenuOpen(false)}>Hakkımızda</a>
         </nav>
         <div className="top-actions">
-          <button className="icon-button" aria-label="Bildirimler" title="Bildirimler"><Bell size={18} /></button>
-          <button className="login-button" disabled title="Üyelik modülü sonraki aşamada bağlanacak">Giriş yap</button>
+          <span className="role-chip">{roleLabels[role]}</span>
+          <button className="icon-button" aria-label="Bildirimler" title="Bildirimler" disabled><Bell size={18} /></button>
+          {session ? (
+            <button className="login-button" onClick={() => setProfileEditing(!profileEditing)}>
+              <UserRound size={15} /> Hesabım
+            </button>
+          ) : (
+            <button className="login-button" onClick={() => openAuth("login")}>Giriş yap</button>
+          )}
           <button className="mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menüyü aç/kapat">
             {menuOpen ? <X /> : <Menu />}
           </button>
         </div>
       </header>
+
+      {!supabaseConfigured && (
+        <div className="config-notice">
+          <LockKeyhole size={17} /> Üyelik sistemini etkinleştirmek için <code>apps/web/.env</code> dosyasına Supabase proje URL'si ve publishable key eklenmelidir.
+        </div>
+      )}
+
+      {profileEditing && session && (
+        <section className="account-panel">
+          <div className="account-heading">
+            <div><span className="eyebrow">HESAP MERKEZİ</span><h2>Profilin</h2><p>{session.user.email}</p></div>
+            <button className="icon-button" onClick={() => setProfileEditing(false)} aria-label="Profili kapat"><X size={18} /></button>
+          </div>
+          {profile ? (
+            <form className="profile-form" onSubmit={saveProfile}>
+              <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={24} required /></label>
+              <label>Görünen ad<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={40} /></label>
+              {profileError && <p className="form-error">{profileError}</p>}
+              {profileNotice && <p className="form-success">{profileNotice}</p>}
+              <div className="profile-actions"><button className="primary-cta compact" type="submit" disabled={profileSaving}>{profileSaving ? "Kaydediliyor..." : "Değişiklikleri kaydet"}</button><button className="text-action" type="button" onClick={() => void signOut()}><LogOut size={15} /> Çıkış yap</button></div>
+            </form>
+          ) : <p className="muted">Profil bilgileri yükleniyor...</p>}
+        </section>
+      )}
 
       <main>
         <section className="hero">
@@ -68,8 +258,7 @@ export default function App() {
             <div className="hero-trust"><ShieldCheck size={16} /> Güvenli oyun deneyimi için tasarlanıyor</div>
           </div>
           <div className="hero-art" aria-label="Oyun kartları illüstrasyonu">
-            <div className="orbit orbit-one" />
-            <div className="orbit orbit-two" />
+            <div className="orbit orbit-one" /><div className="orbit orbit-two" />
             <div className="floating-card card-one">🀄<small>OKEY</small></div>
             <div className="floating-card card-two">♠<small>BATAK</small></div>
             <div className="floating-card card-three">♟<small>SATRANÇ</small></div>
@@ -106,11 +295,40 @@ export default function App() {
         <section className="community-banner" id="about">
           <div className="community-icon"><Users size={30} /></div>
           <div><div className="eyebrow">TOPLULUĞUN PARÇASI OL</div><h2>Güzel oyun, güzel arkadaşlıkla başlar.</h2><p>Profil, arkadaşlık, sohbet ve turnuva özellikleri geliştirme planımızda.</p></div>
-          <div className="banner-note"><CircleHelp size={17} /> Üyelik sistemi henüz açılmadı.</div>
+          <div className="banner-note"><CircleHelp size={17} /> Yeni özellikler sırayla açılacak.</div>
         </section>
       </main>
 
-      <footer><a className="brand footer-brand" href="/"><span className="brand-mark"><Gamepad2 size={20} /></span><span>OYUN<span className="brand-accent">ARENA</span><small>OYUNUN BULUŞMA NOKTASI</small></span></a><span>© 2026 · Geliştirme aşamasında</span><span>Adil oyun · Güvenli topluluk · Birlikte eğlence</span></footer>
+      <footer><a className="brand footer-brand" href="/"><span className="brand-mark"><Gamepad2 size={20} /></span><span>GAME<span className="brand-accent">VERSE</span><small>OYUNUN BULUŞMA NOKTASI</small></span></a><span>© 2026 · Geliştirme aşamasında</span><span>Adil oyun · Güvenli topluluk · Birlikte eğlence</span></footer>
+
+      {authOpen && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
+          <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+            <div className="auth-modal-head">
+              <div className="brand-mark"><Gamepad2 size={22} /></div>
+              <button className="icon-button" onClick={() => setAuthOpen(false)} aria-label="Pencereyi kapat"><X size={18} /></button>
+            </div>
+            <span className="eyebrow">GAMEVERSE HESAP MERKEZİ</span>
+            <h2 id="auth-title">{authMode === "signup" ? "Aramıza katıl" : authMode === "reset" ? "Şifreni yenile" : "Tekrar hoş geldin"}</h2>
+            <p className="auth-subtitle">{authMode === "signup" ? "Hesabını oluştur, oyun topluluğuna katıl." : authMode === "reset" ? "E-posta adresine şifre yenileme bağlantısı gönderelim." : "Oyunlarına ve hesabına kaldığın yerden devam et."}</p>
+            <form className="auth-form" onSubmit={handleAuth}>
+              {authMode === "signup" && <>
+                <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ornek_oyuncu" autoComplete="username" minLength={3} maxLength={24} required /></label>
+                <label>Görünen ad<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Adın (isteğe bağlı)" maxLength={40} /></label>
+              </>}
+              <label>E-posta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@eposta.com" autoComplete="email" required /></label>
+              {authMode !== "reset" && <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 8 karakter" autoComplete={authMode === "signup" ? "new-password" : "current-password"} minLength={8} required /></label>}
+              {authError && <p className="form-error" role="alert">{authError}</p>}
+              {authNotice && <p className="form-success" role="status">{authNotice}</p>}
+              <button className="primary-cta auth-submit" type="submit" disabled={authLoading || !supabaseConfigured}>{authLoading ? "Lütfen bekle..." : authMode === "signup" ? "Hesap oluştur" : authMode === "reset" ? "Yenileme bağlantısı gönder" : "Giriş yap"}</button>
+            </form>
+            <div className="auth-switch">
+              {authMode === "login" ? <><button onClick={() => { setAuthMode("reset"); setAuthError(""); setAuthNotice(""); }}>Şifremi unuttum</button><span>Hesabın yok mu?</span><button onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthNotice(""); }}>Kayıt ol</button></> :
+                <button onClick={() => { setAuthMode("login"); setAuthError(""); setAuthNotice(""); }}>Giriş ekranına dön</button>}
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
