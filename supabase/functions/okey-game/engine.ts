@@ -29,3 +29,71 @@ export function createDeck(): Tile[] {
 export function getJoker(indicator: Tile) {
   return { color: indicator.color, number: indicator.number === 13 ? 1 : indicator.number + 1 };
 }
+
+type Face = { color: string; number: number };
+function choose<T>(items: T[], count: number, start = 0, picked: T[] = [], out: T[][] = []): T[][] {
+  if (picked.length === count) { out.push(picked); return out; }
+  for (let i = start; i <= items.length - (count - picked.length); i++) {
+    choose(items, count, i + 1, [...picked, items[i]], out);
+  }
+  return out;
+}
+
+function isValidGroup(group: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
+  const wild = group.filter((tile) => tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number).length;
+  const fixed: Face[] = group.filter((tile) => !(tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number))
+    .map((tile) => tile.kind === "fake" ? joker : { color: tile.color, number: tile.number });
+  const size = group.length;
+
+  // Same-number set: three or four different colors.
+  const setPossible = (() => {
+    if (fixed.length === 0) return size <= 4;
+    const number = fixed[0].number;
+    if (!fixed.every((face) => face.number === number)) return false;
+    const colorsUsed = new Set(fixed.map((face) => face.color));
+    return colorsUsed.size === fixed.length && fixed.length + wild <= 4;
+  })();
+  if (setPossible) return true;
+
+  // Same-color consecutive run, with no duplicate face and no wrap from 13 to 1.
+  const runPossible = (() => {
+    if (fixed.length === 0) return size <= 13;
+    const color = fixed[0].color;
+    if (!fixed.every((face) => face.color === color)) return false;
+    const numbers = fixed.map((face) => face.number);
+    if (new Set(numbers).size !== numbers.length) return false;
+    const min = Math.min(...numbers);
+    const max = Math.max(...numbers);
+    const span = max - min + 1;
+    return span <= size && min >= 1 && max <= 13 && size - fixed.length >= span - fixed.length;
+  })();
+  return runPossible;
+}
+
+export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
+  if (hand.length !== 14) return false;
+  const memo = new Map<number, boolean>();
+  const fullMask = (1 << hand.length) - 1;
+  const solve = (mask: number): boolean => {
+    if (mask === 0) return true;
+    const cached = memo.get(mask);
+    if (cached !== undefined) return cached;
+    let first = 0;
+    while ((mask & (1 << first)) === 0) first++;
+    const remaining: number[] = [];
+    for (let i = first + 1; i < hand.length; i++) if (mask & (1 << i)) remaining.push(i);
+    for (const size of [3, 4]) {
+      if (size - 1 > remaining.length) continue;
+      for (const rest of choose(remaining, size - 1)) {
+        const indices = [first, ...rest];
+        const group = indices.map((index) => hand[index]);
+        if (!isValidGroup(group, indicator, joker)) continue;
+        const nextMask = indices.reduce((value, index) => value & ~(1 << index), mask);
+        if (solve(nextMask)) { memo.set(mask, true); return true; }
+      }
+    }
+    memo.set(mask, false);
+    return false;
+  };
+  return solve(fullMask);
+}
