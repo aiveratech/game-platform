@@ -487,6 +487,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      cancel_friend_request: {
+        Args: { _addressee_id: string }
+        Returns: undefined
+      }
+      request_friend: { Args: { _addressee_id: string }; Returns: undefined }
+      respond_friend_request: {
+        Args: { _accept: boolean; _requester_id: string }
+        Returns: undefined
+      }
       set_user_role: {
         Args: {
           _enabled?: boolean
@@ -631,4 +640,3 @@ export const Constants = {
     },
   },
 } as const
-
