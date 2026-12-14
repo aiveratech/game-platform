@@ -45,7 +45,11 @@ Deno.test("Okey winning hand rejects an ungroupable hand", async () => {
   const { canWin } = await import("./engine.ts");
   const indicator = { id: "indicator", color: "black", number: 13, kind: "normal" as const };
   const joker = { color: "black", number: 1 };
-  const hand = Array.from({ length: 14 }, (_, i) => ({ id: `x${i}`, color: "red", number: 1, kind: "normal" as const }));
+  const hand = [
+    ...[1, 3, 5, 7, 9, 11, 13].map((number) => ({ id: `r${number}`, color: "red", number, kind: "normal" as const })),
+    ...[2, 4, 6, 8, 10, 12].map((number) => ({ id: `b${number}`, color: "blue", number, kind: "normal" as const })),
+    { id: "y1", color: "yellow", number: 1, kind: "normal" as const },
+  ];
   if (canWin(hand, indicator, joker)) throw new Error("An invalid hand must not win");
 });
 
