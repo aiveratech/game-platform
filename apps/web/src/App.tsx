@@ -33,6 +33,7 @@ type FriendshipRow = { requester_id: string; addressee_id: string; status: strin
 type FriendView = FriendshipRow & { id: string; other_id: string; username: string; display_name: string | null };
 type FriendSearchTarget = { id: string; username: string; display_name: string | null };
 type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null };
+type MessageSummary = { lastMessage: string; lastAt: string; unreadCount: number };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -95,6 +96,7 @@ export default function App() {
   const [messageDraft, setMessageDraft] = useState("");
   const [messageBusy, setMessageBusy] = useState(false);
   const [messageError, setMessageError] = useState("");
+  const [messageSummaries, setMessageSummaries] = useState<Record<string, MessageSummary>>({});
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -227,6 +229,19 @@ export default function App() {
     }
   };
 
+  const loadMessageSummaries = async () => {
+    if (!supabase || !session?.user.id) return;
+    const me = session.user.id;
+    const { data, error } = await supabase.from("messages").select("sender_id,recipient_id,body,created_at,read_at").or("sender_id.eq." + me + ",recipient_id.eq." + me).order("created_at", { ascending: false }).limit(500);
+    if (error) { setMessageError("Konuşma listesi yüklenemedi."); return; }
+    const next: Record<string, MessageSummary> = {};
+    for (const message of data ?? []) {
+      const otherId = message.sender_id === me ? message.recipient_id : message.sender_id;
+      if (!next[otherId]) next[otherId] = { lastMessage: message.body, lastAt: message.created_at, unreadCount: 0 };
+      if (message.recipient_id === me && !message.read_at) next[otherId].unreadCount += 1;
+    }
+    setMessageSummaries(next);
+  };
   const sendDirectMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = messageDraft.trim();
@@ -237,6 +252,20 @@ export default function App() {
     else { setMessageDraft(""); await loadChatMessages(activeChat); }
     setMessageBusy(false);
   };
+  useEffect(() => {
+    if (!supabase || !session?.user.id) { setMessageSummaries({}); return; }
+    const client = supabase;
+    void loadMessageSummaries();
+    const channel = client.channel("direct-messages-" + session.user.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, (payload) => {
+        const row = (payload.new && "sender_id" in payload.new ? payload.new : payload.old) as Partial<DirectMessage>;
+        if (row.sender_id !== session.user.id && row.recipient_id !== session.user.id) return;
+        void loadMessageSummaries();
+        if (activeChat && (row.sender_id === activeChat || row.recipient_id === activeChat)) void loadChatMessages(activeChat);
+      })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [session, activeChat]);
   const openAuth = (mode: AuthMode = "login") => {
     setAuthMode(mode);
     setAuthError("");
@@ -489,12 +518,12 @@ export default function App() {
             {friendError && <p className="form-error" role="alert">{friendError}</p>}{friendMessage && <p className="form-success" role="status">{friendMessage}</p>}
             {friendSearchResults.map((target) => <div className="friend-row" key={target.id}><div><strong>@{target.username}</strong><small>{target.display_name || "Oyuncu"}</small></div><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("request_friend", target)}>Arkadaş ekle</button></div>)}
             <div className="friend-list-heading">Arkadaşlık istekleri ve bağlantılar</div>
-            {friendships.length === 0 ? <p className="muted">Henüz arkadaşlık bağlantın yok.</p> : friendships.map((item) => <div className="friend-row" key={item.requester_id + item.addressee_id}><div><strong>@{item.username}</strong><small>{item.status === "accepted" ? "Arkadaş" : item.status === "pending" && item.addressee_id === session?.user.id ? "Gelen istek" : item.status === "pending" ? "Gönderilen istek" : item.status === "declined" ? "Reddedildi" : "Engellendi"}</small></div>
+            {friendships.length === 0 ? <p className="muted">Henüz arkadaşlık bağlantın yok.</p> : friendships.map((item) => <div className="friend-row" key={item.requester_id + item.addressee_id}><div><strong>@{item.username}</strong><small>{item.status === "accepted" ? "Arkadaş" : item.status === "pending" && item.addressee_id === session?.user.id ? "Gelen istek" : item.status === "pending" ? "Gönderilen istek" : item.status === "declined" ? "Reddedildi" : "Engellendi"}</small></div>{item.status === "accepted" && messageSummaries[item.other_id] && <small className="friend-last-message">{messageSummaries[item.other_id].lastMessage.slice(0, 64)} · {new Date(messageSummaries[item.other_id].lastAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</small>}
               {item.status === "pending" && item.addressee_id === session?.user.id ? <div className="friend-actions"><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, true)}>Kabul et</button><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, false)}>Reddet</button></div> : item.status === "pending" ? <button type="button" disabled={friendBusy} onClick={() => void runFriendAction("cancel_friend_request", { id: item.addressee_id, username: item.username, display_name: item.display_name })}>İsteği iptal et</button> : null}
-               {item.status === "accepted" && <button type="button" onClick={() => { setActiveChat(item.other_id); setMessageError(""); void loadChatMessages(item.other_id); }}>Mesajlaş</button>}
+               {item.status === "accepted" && <button type="button" className="friend-chat-button" onClick={() => { setActiveChat(item.other_id); setMessageError(""); void loadChatMessages(item.other_id); }}>{messageSummaries[item.other_id]?.unreadCount ? <span className="unread-count">{messageSummaries[item.other_id].unreadCount > 99 ? "99+" : messageSummaries[item.other_id].unreadCount}</span> : null}Mesajlaş</button>}
             </div>)}
             {activeChat && friendships.some((item) => item.other_id === activeChat && item.status === "accepted") && <section className="direct-chat">
-<div className="friend-list-heading">Özel mesajlaşma</div>
+<div className="chat-heading"><div className="friend-list-heading">Özel mesajlaşma</div><button type="button" className="chat-close" onClick={() => setActiveChat(null)}>Kapat</button></div>
 <div className="chat-messages" aria-live="polite">
 {chatMessages.length === 0 ? <p className="muted">Henüz mesaj yok. İlk mesajı sen gönder.</p> : chatMessages.map((message) => <article className={message.sender_id === session?.user.id ? "chat-message mine" : "chat-message"} key={message.id}><p>{message.body}</p><small>{new Date(message.created_at).toLocaleString("tr-TR")}{message.sender_id === session?.user.id && message.read_at ? " · Okundu" : ""}</small></article>)}
 </div>
