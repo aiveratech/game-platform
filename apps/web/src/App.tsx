@@ -78,6 +78,11 @@ export default function App() {
   const [staffError, setStaffError] = useState("");
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
+  const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportNotice, setReportNotice] = useState("");
+  const [reportError, setReportError] = useState("");
 
   const visibleGames = useMemo(
     () => games.filter((game) =>
@@ -213,6 +218,18 @@ export default function App() {
       setProfileNotice("Profilin güncellendi.");
     }
     setProfileSaving(false);
+  };
+
+  const submitReport = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !session) return;
+    const details = reportDetails.trim();
+    if (details.length < 10) { setReportError("Lütfen en az 10 karakterlik açıklama yaz."); return; }
+    setReportSubmitting(true); setReportError(""); setReportNotice("");
+    const { error } = await supabase.from("reports").insert({ reporter_id: session.user.id, category: reportCategory, details });
+    if (error) setReportError("Şikâyet gönderilemedi: " + error.message);
+    else { setReportDetails(""); setReportNotice("Şikâyetin alındı. Moderasyon ekibi tarafından incelenecek."); }
+    setReportSubmitting(false);
   };
 
   const searchRoleTargets = async () => {
@@ -358,6 +375,16 @@ export default function App() {
               <div className="profile-actions"><button className="primary-cta compact" type="submit" disabled={profileSaving}>{profileSaving ? "Kaydediliyor..." : "Değişiklikleri kaydet"}</button><button className="text-action" type="button" onClick={() => void signOut()}><LogOut size={15} /> Çıkış yap</button></div>
             </form>
           ) : <p className="muted">Profil bilgileri yükleniyor...</p>}
+          <section className="report-form-section">
+            <div className="role-manager-heading"><span className="eyebrow">TOPLULUK GÜVENLİĞİ</span><h3>Şikâyet ve destek bildirimi</h3><p>Uygunsuz davranışları veya platform sorunlarını ekibe bildir.</p></div>
+            <form className="report-form" onSubmit={submitReport}>
+              <label>Konu<select value={reportCategory} onChange={(e) => setReportCategory(e.target.value)}><option>Uygunsuz davranış</option><option>Hile veya oyun suistimali</option><option taciz>Rahatsız etme veya taciz</option><option>Teknik sorun</option><option>Hesap güvenliği</option><option>Diğer</option></select></label>
+              <label>Açıklama<textarea value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} minLength={10} maxLength={2000} rows={4} placeholder="Sorunu ve varsa ilgili kullanıcı adını açıklayın..." required /></label>
+              {reportError && <p className="form-error" role="alert">{reportError}</p>}
+              {reportNotice && <p className="form-success" role="status">{reportNotice}</p>}
+              <button className="primary-cta compact" type="submit" disabled={reportSubmitting}>{reportSubmitting ? "Gönderiliyor..." : "Bildirimi gönder"}</button>
+            </form>
+          </section>
           {role === "super_admin" && (
             <div className="role-manager">
               <div className="role-manager-heading"><span className="eyebrow">YETKİ YÖNETİMİ</span><h3>Platform rolleri</h3><p>Rol atama ve kaldırma işlemleri kayıt altına alınır.</p></div>
