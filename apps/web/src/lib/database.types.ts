@@ -487,7 +487,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      set_user_role: {
+        Args: {
+          _enabled?: boolean
+          _role: Database["public"]["Enums"]["platform_role"]
+          _target_user_id: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       game_session_status: "waiting" | "active" | "finished" | "cancelled"
