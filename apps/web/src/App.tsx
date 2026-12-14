@@ -34,6 +34,8 @@ type FriendView = FriendshipRow & { id: string; other_id: string; username: stri
 type FriendSearchTarget = { id: string; username: string; display_name: string | null };
 type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null };
 type MessageSummary = { lastMessage: string; lastAt: string; unreadCount: number };
+type LobbyRoom = { room_id: string; game_code: string; game_name: string; room_name: string; is_private: boolean; created_by: string; session_id: string; session_status: string; player_count: number; max_players: number };
+type RoomInvite = { id: string; room_id: string; inviter_id: string; status: string; created_at: string };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -97,6 +99,14 @@ export default function App() {
   const [messageBusy, setMessageBusy] = useState(false);
   const [messageError, setMessageError] = useState("");
   const [messageSummaries, setMessageSummaries] = useState<Record<string, MessageSummary>>({});
+  const [lobbyRooms, setLobbyRooms] = useState<LobbyRoom[]>([]);
+  const [roomInvites, setRoomInvites] = useState<RoomInvite[]>([]);
+  const [roomName, setRoomName] = useState("");
+  const [roomGame, setRoomGame] = useState("okey");
+  const [roomPrivate, setRoomPrivate] = useState(false);
+  const [roomBusy, setRoomBusy] = useState(false);
+  const [roomError, setRoomError] = useState("");
+  const [roomNotice, setRoomNotice] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -172,6 +182,37 @@ export default function App() {
     return () => { active = false; };
   }, [session]);
 
+  const loadLobby = async () => {
+    if (!supabase || !session?.user.id) { setLobbyRooms([]); setRoomInvites([]); return; }
+    const [roomsResult, invitesResult] = await Promise.all([
+      supabase.rpc("list_lobby_rooms"),
+      supabase.from("room_invites").select("id,room_id,inviter_id,status,created_at").eq("invitee_id", session.user.id).eq("status", "pending").order("created_at", { ascending: false }),
+    ]);
+    if (roomsResult.error) setRoomError("Oda listesi yüklenemedi: " + roomsResult.error.message); else setLobbyRooms((roomsResult.data ?? []) as LobbyRoom[]);
+    if (invitesResult.error) setRoomError("Oda davetleri yüklenemedi."); else setRoomInvites((invitesResult.data ?? []) as RoomInvite[]);
+  };
+
+  const createRoom = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!supabase || !session) return;
+    setRoomBusy(true); setRoomError(""); setRoomNotice("");
+    const { error } = await supabase.rpc("create_game_room", { _game_code: roomGame, _name: roomName.trim(), _is_private: roomPrivate });
+    if (error) setRoomError(error.message); else { setRoomName(""); setRoomNotice("Oyun odan oluşturuldu."); await loadLobby(); }
+    setRoomBusy(false);
+  };
+
+  const joinRoom = async (roomId: string, inviteId?: string) => {
+    if (!supabase) return; setRoomBusy(true); setRoomError(""); setRoomNotice("");
+    const { error } = await supabase.rpc("join_game_room", { _room_id: roomId, ...(inviteId ? { _invite_id: inviteId } : {}) });
+    if (error) setRoomError(error.message); else setRoomNotice("Odaya katıldın. Oyun masası hazır olduğunda başlayabilirsin.");
+    await loadLobby(); setRoomBusy(false);
+  };
+
+  const inviteFriendToRoom = async (roomId: string, friendId: string) => {
+    if (!supabase || !friendId) return; setRoomBusy(true); setRoomError(""); setRoomNotice("");
+    const { error } = await supabase.rpc("invite_friend_to_room", { _room_id: roomId, _invitee_id: friendId });
+    if (error) setRoomError(error.message); else setRoomNotice("Arkadaşına oda daveti gönderildi.");
+    await loadLobby(); setRoomBusy(false);
+  };
   const loadFriendships = async () => {
     if (!supabase || !session?.user.id) return;
     const { data, error } = await supabase.from("friendships").select("requester_id,addressee_id,status,created_at").or(`requester_id.eq.${session.user.id},addressee_id.eq.${session.user.id}`).order("created_at", { ascending: false }).limit(100);
@@ -189,6 +230,8 @@ export default function App() {
   };
 
   useEffect(() => { if (session?.user.id) void loadFriendships(); else setFriendships([]); }, [session]);
+
+  useEffect(() => { if (session?.user.id) void loadLobby(); else { setLobbyRooms([]); setRoomInvites([]); } }, [session]);
 
   const searchFriends = async () => {
     if (!supabase || !session) return;
@@ -606,6 +649,20 @@ export default function App() {
           <div><ShieldCheck /><strong>Adil oyun</strong><span>Sunucu doğrulamalı oyun kuralları</span></div>
         </section>
 
+        {session && <section className="lobby-section" id="lobby">
+          <div className="section-heading"><div><div className="eyebrow">OYUN LOBİSİ</div><h2>Oda oluştur, arkadaşlarını çağır</h2><p>Herkese açık masalara katıl veya özel odanı arkadaşlarınla paylaş.</p></div><button className="friend-refresh" type="button" onClick={() => void loadLobby()} disabled={roomBusy}>Lobiyi yenile</button></div>
+          <form className="room-create-form" onSubmit={createRoom}>
+            <label>Oyun<select value={roomGame} onChange={(event) => setRoomGame(event.target.value)}>{games.map((game) => <option key={game.id} value={game.id === "101" ? "okey_101" : game.id}>{game.name}</option>)}</select></label>
+            <label>Oda adı<input value={roomName} onChange={(event) => setRoomName(event.target.value)} minLength={2} maxLength={60} placeholder="Örn. Akşam Okey Masası" required /></label>
+            <label className="room-private-toggle"><input type="checkbox" checked={roomPrivate} onChange={(event) => setRoomPrivate(event.target.checked)} /> Özel oda</label>
+            <button className="primary-cta compact" type="submit" disabled={roomBusy || !roomName.trim()}>{roomBusy ? "İşleniyor..." : "Oda oluştur"}</button>
+          </form>
+          {roomError && <p className="form-error" role="alert">{roomError}</p>}{roomNotice && <p className="form-success" role="status">{roomNotice}</p>}
+          {roomInvites.length > 0 && <div className="room-invites"><strong>Gelen oda davetleri</strong>{roomInvites.map((invite) => <div className="room-row" key={invite.id}><span>Özel oda daveti · {new Date(invite.created_at).toLocaleString("tr-TR")}</span><button type="button" disabled={roomBusy} onClick={() => void joinRoom(invite.room_id, invite.id)}>Kabul et ve katıl</button></div>)}</div>}
+          <div className="lobby-room-list"><strong>Açık odalar</strong>
+            {lobbyRooms.length === 0 ? <p className="muted">Şu anda katılabileceğin açık oda yok. Oda oluşturmak için oyunun yönetim tarafından etkinleştirilmiş olması gerekir.</p> : lobbyRooms.map((room) => <article className="room-row" key={room.room_id}><div><strong>{room.room_name}</strong><small>{room.game_name} · {room.player_count}/{room.max_players} oyuncu · {room.is_private ? "Özel" : "Herkese açık"}</small></div><div className="room-row-actions">{room.created_by === session.user.id && friendships.filter((friend) => friend.status === "accepted").length > 0 && <select aria-label="Davet edilecek arkadaş" defaultValue="" onChange={(event) => { if (event.target.value) void inviteFriendToRoom(room.room_id, event.target.value); }}><option value="">Arkadaş davet et</option>{friendships.filter((friend) => friend.status === "accepted").map((friend) => <option key={friend.other_id} value={friend.other_id}>@{friend.username}</option>)}</select>}{!room.is_private && <button type="button" disabled={roomBusy || room.player_count >= room.max_players} onClick={() => void joinRoom(room.room_id)}>Katıl</button>}</div></article>) }
+          </div>
+        </section>}
         <section className="games-section" id="games">
           <div className="section-heading">
             <div><div className="eyebrow">OYUN MERKEZİ</div><h2>Sana uygun masayı seç</h2><p>İlk oyunlarımız hazırlanıyor. Yeni masalar sırayla açılacak.</p></div>
