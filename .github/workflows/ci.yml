@@ -3,15 +3,19 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
-  repository-integrity:
+  web-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Verify architecture baseline
-        run: |
-          test -f README.md
-          test -f docs/ARCHITECTURE.md
-          test -f docs/PRODUCT_SCOPE.md
-          test -f docs/ROLES_AND_PERMISSIONS.md
-          test -f docs/QUALITY_GATES.md
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install web dependencies
+        working-directory: apps/web
+        run: npm install
+      - name: Typecheck and production build
+        working-directory: apps/web
+        run: npm run build
