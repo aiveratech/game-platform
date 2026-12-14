@@ -28,6 +28,7 @@ type PlatformRole = "guest" | "player" | "moderator" | "admin" | "super_admin";
 type AuthMode = "login" | "signup" | "reset" | "update";
 type ManagedProfile = { id: string; username: string; display_name: string | null; roles: PlatformRole[] };
 type ReportRow = { id: string; reporter_id: string; reported_user_id: string | null; category: string; details: string | null; status: string; created_at: string };
+type OwnReportRow = { id: string; category: string; details: string | null; status: string; created_at: string; resolved_at: string | null };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -77,6 +78,8 @@ export default function App() {
   const [staffLoading, setStaffLoading] = useState(false);
   const [staffError, setStaffError] = useState("");
   const [reports, setReports] = useState<ReportRow[]>([]);
+  const [ownReports, setOwnReports] = useState<OwnReportRow[]>([]);
+  const [ownReportsError, setOwnReportsError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -136,6 +139,19 @@ export default function App() {
       if (profileResult.error) setProfileError("Profil bilgileri alınamadı. Lütfen yeniden deneyin.");
     };
     void loadAccount();
+    return () => { active = false; };
+  }, [session]);
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id) { setOwnReports([]); return; }
+    let active = true;
+    supabase.from("reports").select("id,category,details,status,created_at,resolved_at")
+      .eq("reporter_id", session.user.id).order("created_at", { ascending: false }).limit(20)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) setOwnReportsError("Bildirim geçmişi yüklenemedi.");
+        else { setOwnReportsError(""); setOwnReports((data ?? []) as OwnReportRow[]); }
+      });
     return () => { active = false; };
   }, [session]);
 
@@ -384,6 +400,11 @@ export default function App() {
               {reportNotice && <p className="form-success" role="status">{reportNotice}</p>}
               <button className="primary-cta compact" type="submit" disabled={reportSubmitting}>{reportSubmitting ? "Gönderiliyor..." : "Bildirimi gönder"}</button>
             </form>
+          </section>
+          <section className="own-reports">
+            <div className="role-manager-heading"><span className="eyebrow">BİLDİRİM TAKİBİ</span><h3>Gönderdiğim bildirimler</h3><p>Şikâyetlerinin inceleme durumunu buradan takip edebilirsin.</p></div>
+            {ownReportsError && <p className="form-error" role="alert">{ownReportsError}</p>}
+            {ownReports.length === 0 ? <p className="muted">Henüz gönderilmiş bir bildirimin yok.</p> : ownReports.map((item) => <article className="own-report-row" key={item.id}><div><strong>{item.category}</strong><span className={"report-status status-" + item.status}>{item.status === "open" ? "Alındı" : item.status === "reviewing" ? "İnceleniyor" : item.status === "resolved" ? "Sonuçlandı" : "Kapatıldı"}</span></div><p>{item.details || "Açıklama yok."}</p><small>{new Date(item.created_at).toLocaleString("tr-TR")}</small></article>)}
           </section>
           {role === "super_admin" && (
             <div className="role-manager">
