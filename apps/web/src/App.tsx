@@ -27,6 +27,8 @@ type Profile = {
 type PlatformRole = "guest" | "player" | "moderator" | "admin" | "super_admin";
 type AuthMode = "login" | "signup" | "reset" | "update";
 type ManagedProfile = { id: string; username: string; display_name: string | null; roles: PlatformRole[] };
+type ReportRow = { id: string; reporter_id: string; reported_user_id: string | null; category: string; details: string | null; status: string; created_at: string };
+type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
   { id: "okey", name: "Okey", description: "Klasik dört kişilik masa keyfi.", players: "2–4 oyuncu", category: "Masa Oyunları", symbol: "🀄", status: "Hazırlanıyor" },
@@ -72,6 +74,10 @@ export default function App() {
   const [roleBusy, setRoleBusy] = useState(false);
   const [roleMessage, setRoleMessage] = useState("");
   const [roleError, setRoleError] = useState("");
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffError, setStaffError] = useState("");
+  const [reports, setReports] = useState<ReportRow[]>([]);
+  const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
 
   const visibleGames = useMemo(
     () => games.filter((game) =>
@@ -275,6 +281,24 @@ export default function App() {
     setRoleBusy(false);
   };
 
+  const loadStaffData = async () => {
+    if (!supabase || !["moderator", "admin", "super_admin"].includes(role)) return;
+    setStaffLoading(true); setStaffError("");
+    const reportRequest = supabase.from("reports").select("id,reporter_id,reported_user_id,category,details,status,created_at").order("created_at", { ascending: false }).limit(50);
+    const auditRequest = role === "admin" || role === "super_admin" ? supabase.from("audit_logs").select("id,actor_id,action,target_type,target_id,metadata,created_at").order("created_at", { ascending: false }).limit(50) : Promise.resolve({ data: [], error: null });
+    const [reportResult, auditResult] = await Promise.all([reportRequest, auditRequest]);
+    if (reportResult.error) setStaffError("Şikâyetler yüklenemedi: " + reportResult.error.message); else setReports((reportResult.data ?? []) as ReportRow[]);
+    if (auditResult.error) setStaffError("Denetim kayıtları yüklenemedi: " + auditResult.error.message); else setAuditRows((auditResult.data ?? []) as AuditRow[]);
+    setStaffLoading(false);
+  };
+
+  const updateReportStatus = async (reportId: string, status: "reviewing" | "resolved" | "dismissed") => {
+    if (!supabase || !["moderator", "admin", "super_admin"].includes(role)) return;
+    setStaffLoading(true); setStaffError("");
+    const { error } = await supabase.from("reports").update({ status, resolved_at: status === "resolved" || status === "dismissed" ? new Date().toISOString() : null }).eq("id", reportId);
+    if (error) setStaffError("Şikâyet durumu güncellenemedi: " + error.message);
+    await loadStaffData(); setStaffLoading(false);
+  };
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -355,6 +379,21 @@ export default function App() {
               </div>
               <p className="role-manager-footnote">Misafir rolü otomatik tanımlanır. Son Super Admin yetkisi kaldırılamaz.</p>
             </div>
+          )}
+          {["moderator", "admin", "super_admin"].includes(role) && (
+            <section className="staff-console">
+              <div className="role-manager-heading"><span className="eyebrow">GÜVENLİK VE DENETİM</span><h3>{role === "moderator" ? "Moderatör çalışma alanı" : "Yönetim çalışma alanı"}</h3><p>{role === "moderator" ? "Topluluk şikâyetlerini incele ve sonuçlandır." : "Şikâyetleri ve platform denetim kayıtlarını takip et."}</p></div>
+              <div className="staff-toolbar"><strong>Şikâyetler ({reports.length})</strong><button type="button" onClick={() => void loadStaffData()} disabled={staffLoading}>{staffLoading ? "Yükleniyor..." : "Yenile"}</button></div>
+              {staffError && <p className="form-error" role="alert">{staffError}</p>}
+              {reports.length === 0 ? <p className="muted">Henüz görüntülenecek şikâyet bulunmuyor.</p> : reports.map((report) => (
+                <article className="staff-report" key={report.id}><div className="staff-report-top"><strong>{report.category}</strong><span>{report.status}</span></div><p>{report.details || "Açıklama eklenmemiş."}</p><small>Bildiren: {report.reporter_id.slice(0, 8)} · {new Date(report.created_at).toLocaleString("tr-TR")}</small>
+                  <div className="staff-report-actions"><button type="button" disabled={staffLoading || report.status === "reviewing"} onClick={() => void updateReportStatus(report.id, "reviewing")}>İncelemede</button><button type="button" disabled={staffLoading || report.status === "resolved"} onClick={() => void updateReportStatus(report.id, "resolved")}>Çözüldü</button><button type="button" disabled={staffLoading || report.status === "dismissed"} onClick={() => void updateReportStatus(report.id, "dismissed")}>Reddet</button></div>
+                </article>
+              ))}
+              {(role === "admin" || role === "super_admin") && <div className="staff-audit"><div className="staff-toolbar"><strong>Denetim kayıtları ({auditRows.length})</strong></div>
+                {auditRows.length === 0 ? <p className="muted">Henüz denetim kaydı bulunmuyor.</p> : auditRows.map((entry) => <div className="staff-audit-row" key={entry.id}><strong>{entry.action}</strong><span>{entry.target_type}{entry.target_id ? " · " + entry.target_id : ""}</span><small>{new Date(entry.created_at).toLocaleString("tr-TR")}</small></div>)}
+              </div>}
+            </section>
           )}
         </section>
       )}
