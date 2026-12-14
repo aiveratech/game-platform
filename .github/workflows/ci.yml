@@ -31,6 +31,9 @@ jobs:
           test -f supabase/migrations/20261214185510_move_friendship_logic_to_private_schema.sql
           test -f supabase/migrations/20261214191000_restrict_messages_to_friends_and_read_receipts.sql
           test -f supabase/migrations/20261214191500_enable_realtime_messages.sql
+          test -f supabase/migrations/20261214191552_secure_game_room_lifecycle_and_friend_invites.sql
+          test -f supabase/migrations/20261214191603_allow_invitees_to_view_private_rooms_and_fix_seat_selection.sql
+          test -f supabase/migrations/20261214191640_add_secure_lobby_room_listing.sql
           test -f supabase/migrations/20261214192000_secure_game_room_lifecycle_and_friend_invites.sql
           test -f supabase/migrations/20261214192100_allow_invitees_to_view_private_rooms.sql
       - name: Install web dependencies
