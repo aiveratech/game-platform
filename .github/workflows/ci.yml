@@ -27,7 +27,7 @@ jobs:
           test -f supabase/migrations/20261214183501_super_admin_role_management_rpc.sql
           test -f supabase/migrations/20261214183529_move_privileged_role_logic_to_private_schema.sql
           test -f supabase/migrations/20261214183554_protect_last_super_admin_and_audit_changes.sql
-          test -f supabase/migrations/20261214185335_secure_friendship_workflows.sql
+          test -f supabase/migrations/20261214190000_secure_friendship_workflows.sql
           test -f supabase/migrations/20261214185510_move_friendship_logic_to_private_schema.sql
           test -f supabase/migrations/20261214191000_restrict_messages_to_friends_and_read_receipts.sql
           test -f supabase/migrations/20261214191500_enable_realtime_messages.sql
