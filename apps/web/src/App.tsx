@@ -393,7 +393,7 @@ export default function App() {
         setAuthOpen(false);
       } else if (authMode === "reset") {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: window.location.origin,
+          redirectTo: new URL(import.meta.env.BASE_URL, window.location.origin).toString(),
         });
         if (error) throw error;
         setAuthNotice("Şifre yenileme bağlantısı e-posta adresine gönderildiyse kısa süre içinde ulaşacaktır.");
@@ -737,7 +737,7 @@ export default function App() {
         </section>
       </main>
 
-      <footer><a className="brand footer-brand" href="/"><span className="brand-mark"><Gamepad2 size={20} /></span><span>GAME<span className="brand-accent">VERSE</span><small>OYUNUN BULUŞMA NOKTASI</small></span></a><span>© 2026 · Geliştirme aşamasında</span><span>Adil oyun · Güvenli topluluk · Birlikte eğlence</span></footer>
+      <footer><a className="brand footer-brand" href={import.meta.env.BASE_URL}><span className="brand-mark"><Gamepad2 size={20} /></span><span>GAME<span className="brand-accent">VERSE</span><small>OYUNUN BULUŞMA NOKTASI</small></span></a><span>© 2026 · Geliştirme aşamasında</span><span>Adil oyun · Güvenli topluluk · Birlikte eğlence</span></footer>
 
       {authOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAuthOpen(false); }}>
