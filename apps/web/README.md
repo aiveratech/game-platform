@@ -25,3 +25,17 @@ Never place a Supabase service-role key in a browser environment. The web app us
 
 ## Roles
 The UI displays the highest assigned role for convenience. This is not an authorization boundary. Privileged operations must be checked by database policies or trusted server-side code.
+
+
+## First super-administrator bootstrap
+The first `super_admin` must be granted once by a trusted project owner in the Supabase SQL Editor, after the account has registered and confirmed its email. Replace the placeholder with that account's exact email:
+
+```sql
+insert into public.user_roles (user_id, role)
+select id, 'super_admin'::public.platform_role
+from auth.users
+where lower(email) = lower('REPLACE_WITH_OWNER_EMAIL')
+on conflict (user_id, role) do nothing;
+```
+
+Do not expose this bootstrap operation in the client. After the first grant, use the in-app role manager; role changes are restricted to super administrators and written to the audit log. The last super-administrator assignment cannot be revoked.
