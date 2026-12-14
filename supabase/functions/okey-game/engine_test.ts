@@ -27,3 +27,24 @@ Deno.test("Joker follows the indicator and wraps from 13 to 1", () => {
   if (ordinary.color !== "blue" || ordinary.number !== 9) throw new Error("Incorrect ordinary joker");
   if (wrapped.color !== "yellow" || wrapped.number !== 1) throw new Error("Incorrect wrapped joker");
 });
+
+Deno.test("Okey winning hand accepts four complete groups", async () => {
+  const { canWin } = await import("./engine.ts");
+  const indicator = { id: "indicator", color: "black", number: 13, kind: "normal" as const };
+  const joker = { color: "black", number: 1 };
+  const hand = [
+    ...[1, 2, 3, 4].map((number) => ({ id: `r${number}`, color: "red", number, kind: "normal" as const })),
+    ...[5, 6, 7, 8].map((number) => ({ id: `b${number}`, color: "blue", number, kind: "normal" as const })),
+    ...["red", "blue", "black"].map((color) => ({ id: `s9${color}`, color, number: 9, kind: "normal" as const })),
+    ...["red", "blue", "yellow"].map((color) => ({ id: `s10${color}`, color, number: 10, kind: "normal" as const })),
+  ];
+  if (!canWin(hand, indicator, joker)) throw new Error("A valid 14-tile hand should win");
+});
+
+Deno.test("Okey winning hand rejects an ungroupable hand", async () => {
+  const { canWin } = await import("./engine.ts");
+  const indicator = { id: "indicator", color: "black", number: 13, kind: "normal" as const };
+  const joker = { color: "black", number: 1 };
+  const hand = Array.from({ length: 14 }, (_, i) => ({ id: `x${i}`, color: "red", number: 1, kind: "normal" as const }));
+  if (canWin(hand, indicator, joker)) throw new Error("An invalid hand must not win");
+});
