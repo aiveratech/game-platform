@@ -13,7 +13,7 @@ function publicView(state: GameState, userId: string) {
   const own = state.players.find((p) => p.userId === userId);
   return {
     phase: state.phase,
-    players: state.players.map((p) => ({ userId: p.userId, seat: p.seat, username: p.username, tileCount: state.hands[p.userId]?.length ?? 0 })),
+    players: state.players.map((p: any) => ({ userId: p.userId, seat: p.seat, username: p.username, isBot: p.isBot === true, tileCount: state.hands[p.userId]?.length ?? 0 })),
     hand: state.hands[userId] ?? [],
     wallCount: state.wall.length,
     discardTop: state.discard.at(-1) ?? null,
@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
     const { data: roster, error: rosterError } = await admin.from("game_players").select("user_id,seat,profiles(username)").eq("session_id", sessionId).is("left_at", null).order("seat");
     if (rosterError) return json({ error: "Could not load table" }, 500);
     const players = (roster ?? []).map((p: any) => ({ userId: p.user_id, seat: p.seat, username: p.profiles?.username ?? "Oyuncu" }));
-    if (action === "start" && players.length !== 4) return json({ error: "Okey requires exactly four active players", playersRequired: 4, playersPresent: players.length }, 409);
+    if (action === "start" && players.length !== 1) return json({ error: "Botlu oyun için masada yalnızca bir gerçek oyuncu olmalı", playersRequired: 1, playersPresent: players.length }, 409);
 
     const { data: stored, error: stateError } = await admin.from("okey_game_states").select("state,version").eq("session_id", sessionId).maybeSingle();
     if (stateError) return json({ error: "Game state unavailable" }, 500);
@@ -64,16 +64,17 @@ Deno.serve(async (req: Request) => {
     if (action === "start") {
       if (session.status !== "waiting" || state) return json({ error: "Game has already started" }, 409);
       if (players[0].userId !== userId) return json({ error: "Only the table owner may start the game" }, 403);
+      const tablePlayers = [players[0], ...["Mavi Bot", "Usta Bot", "Zeki Bot"].map((username, index) => ({ userId: `bot-${sessionId}-${index + 2}`, seat: index + 2, username, isBot: true }))];
       const deck = createDeck();
       const indicatorIndex = deck.findIndex((t) => t.kind === "normal");
       const indicator = deck.splice(indicatorIndex, 1)[0];
       const joker = getJoker(indicator);
       const hands: Record<string, Tile[]> = {};
-      for (const p of players) hands[p.userId] = [];
+      for (const p of tablePlayers) hands[p.userId] = [];
       // Dealer is seat 1 and receives 15; the other three receive 14.
-      for (let round = 0; round < 14; round++) for (const p of players) hands[p.userId].push(deck.pop()!);
-      hands[players[0].userId].push(deck.pop()!);
-      state = { phase: "playing", players, hands, wall: deck, discard: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
+      for (let round = 0; round < 14; round++) for (const p of tablePlayers) hands[p.userId].push(deck.pop()!);
+      hands[tablePlayers[0].userId].push(deck.pop()!);
+      state = { phase: "playing", players: tablePlayers, hands, wall: deck, discard: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
       const { error: insertError } = await admin.from("okey_game_states").insert({ session_id: sessionId, state, version: 1 });
       if (insertError) return json({ error: "Could not initialize game state" }, 500);
       const { error: updateError } = await admin.from("game_sessions").update({ status: "active", started_at: state.startedAt, state_version: 1 }).eq("id", sessionId).eq("status", "waiting");
@@ -84,7 +85,7 @@ Deno.serve(async (req: Request) => {
     if (!state) return json({ error: "Game has not started" }, action === "state" ? 200 : 409);
     if (action === "state") return json({ state: publicView(state, userId) });
     if (state.phase === "finished") return json({ error: "Game has finished", state: publicView(state, userId) }, 409);
-    const current = state.players.find((p) => p.seat === state!.currentSeat);
+    const current = state.players.find((p: any) => p.seat === state!.currentSeat);
     if (!current || current.userId !== userId) return json({ error: "It is not your turn" }, 403);
 
     if (action === "draw") {
@@ -108,6 +109,31 @@ Deno.serve(async (req: Request) => {
       } else {
         state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
         state.turnNumber += 1;
+        let botSafety = 0;
+        while (state.phase === "playing" && botSafety++ < 3) {
+          const bot: any = state.players.find((p: any) => p.seat === state.currentSeat);
+          if (!bot?.isBot) break;
+          const botHand: Tile[] = state.hands[bot.userId] ?? [];
+          const drawn = state.wall.pop();
+          if (!drawn) break;
+          botHand.push(drawn);
+          const score = (tile: Tile) => {
+            if (tile.kind === "fake" || (tile.color === state!.joker.color && tile.number === state!.joker.number)) return 100;
+            const neighbors = botHand.filter((other) => other.id !== tile.id && other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
+            const sameNumber = botHand.filter((other) => other.id !== tile.id && other.number === tile.number && other.color !== tile.color).length;
+            return neighbors * 3 + sameNumber * 2;
+          };
+          const discardIndex = botHand.reduce((worst, tile, index, all) => score(tile) < score(all[worst]) ? index : worst, 0);
+          const [botDiscard] = botHand.splice(discardIndex, 1);
+          state.discard.push(botDiscard);
+          if (canWin(botHand, state.indicator, state.joker)) {
+            state.phase = "finished";
+            state.winnerId = bot.userId;
+            break;
+          }
+          state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
+          state.turnNumber += 1;
+        }
       }
     }
 
