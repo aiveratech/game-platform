@@ -97,11 +97,12 @@ export default function App() {
 
   useEffect(() => {
     if (!supabase || !session?.user.id) return;
+    const client = supabase;
     let active = true;
     const loadAccount = async () => {
       const [profileResult, roleResult] = await Promise.all([
-        supabase.from("profiles").select("id,username,display_name,avatar_url,bio").eq("id", session.user.id).maybeSingle(),
-        supabase.from("user_roles").select("role").eq("user_id", session.user.id),
+        client.from("profiles").select("id,username,display_name,avatar_url,bio").eq("id", session.user.id).maybeSingle(),
+        client.from("user_roles").select("role").eq("user_id", session.user.id),
       ]);
       if (!active) return;
       if (profileResult.data) {
