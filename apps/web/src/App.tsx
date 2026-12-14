@@ -25,7 +25,7 @@ type Profile = {
 };
 
 type PlatformRole = "guest" | "player" | "moderator" | "admin" | "super_admin";
-type AuthMode = "login" | "signup" | "reset";
+type AuthMode = "login" | "signup" | "reset" | "update";
 
 const games: Game[] = [
   { id: "okey", name: "Okey", description: "Klasik dört kişilik masa keyfi.", players: "2–4 oyuncu", category: "Masa Oyunları", symbol: "🀄", status: "Hazırlanıyor" },
@@ -78,8 +78,14 @@ export default function App() {
     if (!supabase) return;
     const client = supabase;
     client.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: listener } = client.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, nextSession) => {
       setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") {
+        setAuthMode("update");
+        setAuthOpen(true);
+        setAuthError("");
+        setAuthNotice("");
+      }
       if (!nextSession) {
         setProfile(null);
         setRole("guest");
@@ -149,12 +155,17 @@ export default function App() {
         const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
         if (error) throw error;
         setAuthOpen(false);
-      } else {
+      } else if (authMode === "reset") {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo: window.location.origin,
         });
         if (error) throw error;
         setAuthNotice("Şifre yenileme bağlantısı e-posta adresine gönderildiyse kısa süre içinde ulaşacaktır.");
+      } else {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setAuthNotice("Şifren başarıyla güncellendi.");
+        setAuthOpen(false);
       }
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "İşlem tamamlanamadı. Lütfen tekrar deneyin.");
@@ -176,7 +187,7 @@ export default function App() {
       return;
     }
     const { data, error } = await supabase.from("profiles")
-      .update({ username: cleanUsername, display_name: displayName.trim() || null })
+      .update({ username: cleanUsername, display_name: displayName.trim() || null, updated_at: new Date().toISOString() })
       .eq("id", session.user.id)
       .select("id,username,display_name,avatar_url,bio")
       .single();
@@ -309,8 +320,8 @@ export default function App() {
               <button className="icon-button" onClick={() => setAuthOpen(false)} aria-label="Pencereyi kapat"><X size={18} /></button>
             </div>
             <span className="eyebrow">GAMEVERSE HESAP MERKEZİ</span>
-            <h2 id="auth-title">{authMode === "signup" ? "Aramıza katıl" : authMode === "reset" ? "Şifreni yenile" : "Tekrar hoş geldin"}</h2>
-            <p className="auth-subtitle">{authMode === "signup" ? "Hesabını oluştur, oyun topluluğuna katıl." : authMode === "reset" ? "E-posta adresine şifre yenileme bağlantısı gönderelim." : "Oyunlarına ve hesabına kaldığın yerden devam et."}</p>
+            <h2 id="auth-title">{authMode === "signup" ? "Aramıza katıl" : authMode === "reset" || authMode === "update" ? "Şifreni yenile" : "Tekrar hoş geldin"}</h2>
+            <p className="auth-subtitle">{authMode === "signup" ? "Hesabını oluştur, oyun topluluğuna katıl." : authMode === "reset" ? "E-posta adresine şifre yenileme bağlantısı gönderelim." : authMode === "update" ? "Yeni şifreni belirle ve hesabına devam et." : "Oyunlarına ve hesabına kaldığın yerden devam et."}</p>
             <form className="auth-form" onSubmit={handleAuth}>
               {authMode === "signup" && <>
                 <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ornek_oyuncu" autoComplete="username" minLength={3} maxLength={24} required /></label>
@@ -320,7 +331,7 @@ export default function App() {
               {authMode !== "reset" && <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 8 karakter" autoComplete={authMode === "signup" ? "new-password" : "current-password"} minLength={8} required /></label>}
               {authError && <p className="form-error" role="alert">{authError}</p>}
               {authNotice && <p className="form-success" role="status">{authNotice}</p>}
-              <button className="primary-cta auth-submit" type="submit" disabled={authLoading || !supabaseConfigured}>{authLoading ? "Lütfen bekle..." : authMode === "signup" ? "Hesap oluştur" : authMode === "reset" ? "Yenileme bağlantısı gönder" : "Giriş yap"}</button>
+              <button className="primary-cta auth-submit" type="submit" disabled={authLoading || !supabaseConfigured}>{authLoading ? "Lütfen bekle..." : authMode === "signup" ? "Hesap oluştur" : authMode === "reset" ? "Yenileme bağlantısı gönder" : authMode === "update" ? "Yeni şifreyi kaydet" : "Giriş yap"}</button>
             </form>
             <div className="auth-switch">
               {authMode === "login" ? <><button onClick={() => { setAuthMode("reset"); setAuthError(""); setAuthNotice(""); }}>Şifremi unuttum</button><span>Hesabın yok mu?</span><button onClick={() => { setAuthMode("signup"); setAuthError(""); setAuthNotice(""); }}>Kayıt ol</button></> :
