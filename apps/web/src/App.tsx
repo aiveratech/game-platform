@@ -378,7 +378,7 @@ export default function App() {
           <section className="report-form-section">
             <div className="role-manager-heading"><span className="eyebrow">TOPLULUK GÜVENLİĞİ</span><h3>Şikâyet ve destek bildirimi</h3><p>Uygunsuz davranışları veya platform sorunlarını ekibe bildir.</p></div>
             <form className="report-form" onSubmit={submitReport}>
-              <label>Konu<select value={reportCategory} onChange={(e) => setReportCategory(e.target.value)}><option>Uygunsuz davranış</option><option>Hile veya oyun suistimali</option><option taciz>Rahatsız etme veya taciz</option><option>Teknik sorun</option><option>Hesap güvenliği</option><option>Diğer</option></select></label>
+              <label>Konu<select value={reportCategory} onChange={(e) => setReportCategory(e.target.value)}><option>Uygunsuz davranış</option><option>Hile veya oyun suistimali</option><option>Rahatsız etme veya taciz</option><option>Teknik sorun</option><option>Hesap güvenliği</option><option>Diğer</option></select></label>
               <label>Açıklama<textarea value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} minLength={10} maxLength={2000} rows={4} placeholder="Sorunu ve varsa ilgili kullanıcı adını açıklayın..." required /></label>
               {reportError && <p className="form-error" role="alert">{reportError}</p>}
               {reportNotice && <p className="form-success" role="status">{reportNotice}</p>}
