@@ -36,6 +36,8 @@ type DirectMessage = { id: string; sender_id: string; recipient_id: string; body
 type MessageSummary = { lastMessage: string; lastAt: string; unreadCount: number };
 type LobbyRoom = { room_id: string; game_code: string; game_name: string; room_name: string; is_private: boolean; created_by: string; session_id: string; session_status: string; player_count: number; max_players: number };
 type RoomInvite = { id: string; room_id: string; inviter_id: string; status: string; created_at: string };
+type OkeyTile = { id: string; color: string; number: number; kind: "normal" | "fake" };
+type OkeyView = { phase: string; players: { userId: string; seat: number; username: string; tileCount: number }[]; hand: OkeyTile[]; wallCount: number; discardTop: OkeyTile | null; discardCount: number; indicator: OkeyTile; joker: { color: string; number: number }; currentSeat: number; isMyTurn: boolean; needsDiscard: boolean; turnNumber: number; startedAt: string };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -107,6 +109,10 @@ export default function App() {
   const [roomBusy, setRoomBusy] = useState(false);
   const [roomError, setRoomError] = useState("");
   const [roomNotice, setRoomNotice] = useState("");
+  const [activeOkeySession, setActiveOkeySession] = useState<string | null>(null);
+  const [okeyView, setOkeyView] = useState<OkeyView | null>(null);
+  const [okeyBusy, setOkeyBusy] = useState(false);
+  const [okeyError, setOkeyError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -202,12 +208,12 @@ export default function App() {
 
   const joinRoom = async (roomId: string, inviteId?: string) => {
     if (!supabase) return; setRoomBusy(true); setRoomError(""); setRoomNotice("");
-    const { error } = await supabase.rpc("join_game_room", { _room_id: roomId, ...(inviteId ? { _invite_id: inviteId } : {}) });
-    if (error) setRoomError(error.message); else setRoomNotice("Odaya katıldın. Oyun masası hazır olduğunda başlayabilirsin.");
+    const { data, error } = await supabase.rpc("join_game_room", { _room_id: roomId, ...(inviteId ? { _invite_id: inviteId } : {}) });
+    if (error) setRoomError(error.message); else { setRoomNotice("Odaya katıldın."); setActiveOkeySession(data); await loadOkeyState(data); }
     await loadLobby(); setRoomBusy(false);
   };
 
-  const inviteFriendToRoom = async (roomId: string, friendId: string) => {
+  const loadOkeyState = async (sessionId: string) => {\n    if (!supabase) return; setOkeyBusy(true); setOkeyError("");\n    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId, action: "state" } });\n    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Oyun durumu alınamadı.");\n    else { setActiveOkeySession(sessionId); setOkeyView(data.state as OkeyView); }\n    setOkeyBusy(false);\n  };\n\n  const runOkeyAction = async (action: "start" | "draw" | "discard", extra: Record<string, string> = {}) => {\n    if (!supabase || !activeOkeySession) return; setOkeyBusy(true); setOkeyError("");\n    const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId: activeOkeySession, action, ...extra } });\n    if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Hamle gerçekleştirilemedi.");\n    else setOkeyView(data.state as OkeyView);\n    setOkeyBusy(false);\n  };\n  const inviteFriendToRoom = async (roomId: string, friendId: string) => {
     if (!supabase || !friendId) return; setRoomBusy(true); setRoomError(""); setRoomNotice("");
     const { error } = await supabase.rpc("invite_friend_to_room", { _room_id: roomId, _invitee_id: friendId });
     if (error) setRoomError(error.message); else setRoomNotice("Arkadaşına oda daveti gönderildi.");
@@ -649,7 +655,7 @@ export default function App() {
           <div><ShieldCheck /><strong>Adil oyun</strong><span>Sunucu doğrulamalı oyun kuralları</span></div>
         </section>
 
-        {session && <section className="lobby-section" id="lobby">
+        {session && activeOkeySession && <section className="okey-table-section" aria-label="Okey masası">\n          <div className="section-heading"><div><div className="eyebrow">CANLI MASA</div><h2>Okey masası</h2><p>Hamleler sunucu tarafından doğrulanır.</p></div><button type="button" className="friend-refresh" onClick={() => void loadOkeyState(activeOkeySession)} disabled={okeyBusy}>Durumu yenile</button></div>\n          {okeyError && <p className="form-error" role="alert">{okeyError}</p>}\n          {!okeyView ? <div className="okey-waiting"><p>Oyun henüz başlamadı. Dört oyuncu masaya katıldığında masa sahibi oyunu başlatabilir.</p><button type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Oyunu başlat</button></div> : <>\n            <div className="okey-status"><span>Sıra: {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "—"}</span><span>Deste: {okeyView.wallCount}</span><span>Gösterge: {okeyView.indicator.color} {okeyView.indicator.number}</span><span>Okey: {okeyView.joker.color} {okeyView.joker.number}</span></div>\n            <div className="okey-seats">{okeyView.players.map((p) => <div className={`okey-seat ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}><strong>{p.username}</strong><small>{p.tileCount} taş · {p.seat}. koltuk</small></div>)}</div>\n            <div className="okey-discard"><span>Atılan taş</span><strong>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : `${okeyView.discardTop.color} ${okeyView.discardTop.number}`) : "Henüz taş atılmadı"}</strong><span>{okeyView.discardCount} taş</span></div>\n            <div className="okey-actions"><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taş al</button></div>\n            <div className="okey-hand"><strong>Taşların ({okeyView.hand.length}) · Atmak için taşa dokun</strong><div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}>{tile.kind === "fake" ? "★" : tile.number}<small>{tile.kind === "fake" ? "Sahte" : tile.color}</small></button>)}</div></div>\n          </>}\n        </section>}\n        {session && <section className="lobby-section" id="lobby">
           <div className="section-heading"><div><div className="eyebrow">OYUN LOBİSİ</div><h2>Oda oluştur, arkadaşlarını çağır</h2><p>Herkese açık masalara katıl veya özel odanı arkadaşlarınla paylaş.</p></div><button className="friend-refresh" type="button" onClick={() => void loadLobby()} disabled={roomBusy}>Lobiyi yenile</button></div>
           <form className="room-create-form" onSubmit={createRoom}>
             <label>Oyun<select value={roomGame} onChange={(event) => setRoomGame(event.target.value)}>{games.map((game) => <option key={game.id} value={game.id === "101" ? "okey_101" : game.id}>{game.name}</option>)}</select></label>
