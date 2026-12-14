@@ -696,7 +696,50 @@ export default function App() {
           <div><ShieldCheck /><strong>Adil oyun</strong><span>Sunucu doğrulamalı oyun kuralları</span></div>
         </section>
 
-        {session && activeOkeySession && <section className="okey-table-section" aria-label="Okey masası">\n          <div className="section-heading"><div><div className="eyebrow">CANLI MASA</div><h2>Okey masası</h2><p>Hamleler sunucu tarafından doğrulanır.</p></div><button type="button" className="friend-refresh" onClick={() => void loadOkeyState(activeOkeySession)} disabled={okeyBusy}>Durumu yenile</button></div>\n          {okeyError && <p className="form-error" role="alert">{okeyError}</p>}\n          {!okeyView ? <div className="okey-waiting"><p>Oyun henüz başlamadı. Dört oyuncu masaya katıldığında masa sahibi oyunu başlatabilir.</p>{lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Oyunu başlat</button>}</div> : <>\n            <div className="okey-status"><span>Sıra: {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "—"}</span><span>Deste: {okeyView.wallCount}</span><span>Gösterge: {okeyView.indicator.color} {okeyView.indicator.number}</span><span>Okey: {okeyView.joker.color} {okeyView.joker.number}</span>{okeyView.winnerId && <span>Kazanan: {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"}</span>}</div>\n            <div className="okey-seats">{okeyView.players.map((p) => <div className={`okey-seat ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}><strong>{p.username}</strong><small>{p.tileCount} taş · {p.seat}. koltuk</small></div>)}</div>\n            <div className="okey-discard"><span>Atılan taş</span><strong>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : `${okeyView.discardTop.color} ${okeyView.discardTop.number}`) : "Henüz taş atılmadı"}</strong><span>{okeyView.discardCount} taş</span></div>\n            <div className="okey-actions"><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taş al</button></div>\n            <div className="okey-hand"><strong>Taşların ({okeyView.hand.length}) · Atmak için taşa dokun</strong><div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}>{tile.kind === "fake" ? okeyView.joker.number : tile.number}<small>{tile.kind === "fake" ? "Sahte Okey" : tile.color}</small></button>)}</div></div>\n          </>}\n        </section>}\n        {session && <section className="lobby-section" id="lobby">
+        {session && activeOkeySession && <section className="okey-table-section" aria-label="Okey oyun masası">
+          <div className="okey-topbar">
+            <div><div className="eyebrow">GAMEVERSE · CANLI OYUN</div><h2>Okey masası</h2><p>Hamleler güvenli oyun sunucusunda doğrulanır.</p></div>
+            <button type="button" className="okey-refresh" onClick={() => void loadOkeyState(activeOkeySession)} disabled={okeyBusy}>↻ <span>Yenile</span></button>
+          </div>
+          {okeyError && <p className="form-error" role="alert">{okeyError}</p>}
+          {!okeyView ? <div className="okey-lobby-board">
+            <div className="okey-waiting-copy"><span className="okey-live-dot" /> MASA HAZIRLANIYOR</div>
+            <h3>Dört kişilik masa</h3>
+            <p>Diğer oyuncuların katılması bekleniyor. Dört koltuk dolduğunda masa sahibi oyunu başlatabilir.</p>
+            <div className="okey-empty-seats">{[1,2,3,4].map((seat) => <div className="okey-empty-seat" key={seat}><span>＋</span><small>{seat}. KOLTUK</small></div>)}</div>
+            {lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button className="okey-primary-action" type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Oyunu başlat <span>→</span></button>}
+          </div> : <>
+            <div className="okey-game-meta">
+              <span><i className="okey-live-dot" /> {okeyView.phase === "finished" ? "OYUN TAMAMLANDI" : "CANLI OYUN"}</span>
+              <span>EL #{okeyView.turnNumber}</span><span>{okeyView.wallCount} taş destede</span>
+            </div>
+            <div className="okey-board">
+              {okeyView.players.map((p) => <div className={`okey-player okey-player-${p.seat} ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}>
+                <div className="okey-avatar">{p.username.slice(0,1).toLocaleUpperCase("tr-TR")}</div>
+                <div className="okey-player-copy"><strong>{p.username}</strong><small>{p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
+                <span className="okey-player-count">{p.tileCount}</span>
+              </div>)}
+              <div className="okey-board-center">
+                <div className="okey-center-label">GÖSTERGE</div>
+                <div className="okey-center-tiles">
+                  <div className={`okey-mini-tile tile-${okeyView.indicator.color}`}><strong>{okeyView.indicator.number}</strong><small>{okeyView.indicator.color}</small></div>
+                  <div className={`okey-mini-tile tile-${okeyView.joker.color}`}><strong>{okeyView.joker.number}</strong><small>OKEY</small></div>
+                </div>
+                <div className="okey-discard-pile"><span>SON ATILAN</span><strong className={okeyView.discardTop ? `tile-${okeyView.discardTop.color}` : ""}>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "★" : okeyView.discardTop.number) : "—"}</strong><small>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : okeyView.discardTop.color) : "Taş bekleniyor"}</small></div>
+              </div>
+            </div>
+            <div className="okey-turn-banner">{okeyView.isMyTurn ? <><span className="okey-turn-pulse" /> SIRA SENDE <small>{okeyView.needsDiscard ? "Bir taş seçerek at." : "Desteden veya yerden taş çek."}</small></> : <> <span className="okey-turn-pulse is-muted" /> {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "Oyuncu"} oynuyor <small>Hamle sırası bekleniyor</small></>}</div>
+            <div className="okey-action-row">
+              <button className="okey-primary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button>
+              <button className="okey-secondary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taşı al</button>
+            </div>
+            <div className="okey-hand-panel"><div className="okey-hand-heading"><div><span>OYUNCU ALANI</span><strong>Taşların <small>{okeyView.hand.length} / 15</small></strong></div><small>{okeyView.needsDiscard ? "Atmak için bir taşa dokun" : "Önce taş çekmelisin"}</small></div>
+              <div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE" : tile.color.toLocaleUpperCase("tr-TR")}</small></button>)}</div>
+            </div>
+            {okeyView.winnerId && <div className="okey-winner">🏆 {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"} oyunu kazandı!</div>}
+          </>}
+        </section>}
+        {session && <section className="lobby-section" id="lobby">
           <div className="section-heading"><div><div className="eyebrow">OYUN LOBİSİ</div><h2>Oda oluştur, arkadaşlarını çağır</h2><p>Herkese açık masalara katıl veya özel odanı arkadaşlarınla paylaş.</p></div><button className="friend-refresh" type="button" onClick={() => void loadLobby()} disabled={roomBusy}>Lobiyi yenile</button></div>
           {myGameSessions.length > 0 && <div className="room-invites"><strong>Devam eden / bekleyen masaların</strong>{myGameSessions.map((item) => <div className="room-row" key={item.session_id}><div><strong>{item.room_name}</strong><small>{item.game_name} · {item.player_count}/{item.max_players} oyuncu · {item.session_status === "active" ? "Oyun sürüyor" : "Oyuncu bekleniyor"} · {item.my_seat}. koltuk</small></div><button type="button" disabled={okeyBusy} onClick={() => void loadOkeyState(item.session_id)}>Masaya dön</button></div>)}</div>}
           <form className="room-create-form" onSubmit={createRoom}>
