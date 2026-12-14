@@ -26,6 +26,7 @@ type Profile = {
 
 type PlatformRole = "guest" | "player" | "moderator" | "admin" | "super_admin";
 type AuthMode = "login" | "signup" | "reset" | "update";
+type ManagedProfile = { id: string; username: string; display_name: string | null; roles: PlatformRole[] };
 
 const games: Game[] = [
   { id: "okey", name: "Okey", description: "Klasik dört kişilik masa keyfi.", players: "2–4 oyuncu", category: "Masa Oyunları", symbol: "🀄", status: "Hazırlanıyor" },
@@ -65,6 +66,12 @@ export default function App() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
+  const [roleSearch, setRoleSearch] = useState("");
+  const [roleResults, setRoleResults] = useState<ManagedProfile[]>([]);
+  const [roleSelection, setRoleSelection] = useState<"player" | "moderator" | "admin" | "super_admin">("moderator");
+  const [roleBusy, setRoleBusy] = useState(false);
+  const [roleMessage, setRoleMessage] = useState("");
+  const [roleError, setRoleError] = useState("");
 
   const visibleGames = useMemo(
     () => games.filter((game) =>
@@ -202,6 +209,72 @@ export default function App() {
     setProfileSaving(false);
   };
 
+  const searchRoleTargets = async () => {
+    if (!supabase || role !== "super_admin") return;
+    const term = roleSearch.trim().replace(/^@/, "");
+    if (term.length < 3) {
+      setRoleError("En az 3 karakterlik kullanıcı adı gir.");
+      setRoleResults([]);
+      return;
+    }
+    setRoleBusy(true);
+    setRoleError("");
+    setRoleMessage("");
+    const { data, error } = await supabase.from("profiles")
+      .select("id,username,display_name")
+      .ilike("username", `%${term}%`)
+      .limit(10);
+    if (error) {
+      setRoleError("Kullanıcılar aranamadı: " + error.message);
+      setRoleBusy(false);
+      return;
+    }
+    const profiles = data ?? [];
+    const ids = profiles.map((item) => item.id);
+    const { data: assignments, error: roleLoadError } = ids.length
+      ? await supabase.from("user_roles").select("user_id,role").in("user_id", ids)
+      : { data: [], error: null };
+    if (roleLoadError) {
+      setRoleError("Rol bilgileri alınamadı: " + roleLoadError.message);
+    } else {
+      setRoleResults(profiles.map((item) => ({
+        ...item,
+        roles: (assignments ?? []).filter((entry) => entry.user_id === item.id).map((entry) => entry.role as PlatformRole),
+      })));
+      if (!profiles.length) setRoleMessage("Bu kullanıcı adına uygun hesap bulunamadı.");
+    }
+    setRoleBusy(false);
+  };
+
+  const changeManagedRole = async (target: ManagedProfile, enabled: boolean) => {
+    if (!supabase || role !== "super_admin") return;
+    setRoleBusy(true);
+    setRoleError("");
+    setRoleMessage("");
+    const { error } = await supabase.rpc("set_user_role", {
+      _target_user_id: target.id,
+      _role: roleSelection,
+      _enabled: enabled,
+    });
+    if (error) {
+      setRoleError(error.message.includes("last super administrator")
+        ? "Son Super Admin kaldırılamaz."
+        : error.message.includes("Only super administrators")
+          ? "Bu işlem için Super Admin yetkisi gerekir."
+          : "Rol güncellenemedi: " + error.message);
+    } else {
+      setRoleMessage(`${target.username} hesabı için ${roleLabels[roleSelection]} ${enabled ? "tanımlandı" : "kaldırıldı"}.`);
+      await searchRoleTargets();
+      if (target.id === session?.user.id) {
+        const { data: refreshed } = await supabase.from("user_roles").select("role").eq("user_id", target.id);
+        const assigned = (refreshed ?? []).map((item) => item.role as PlatformRole);
+        const priority: PlatformRole[] = ["super_admin", "admin", "moderator", "player", "guest"];
+        setRole(priority.find((item) => assigned.includes(item)) ?? "guest");
+      }
+    }
+    setRoleBusy(false);
+  };
+
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -257,6 +330,32 @@ export default function App() {
               <div className="profile-actions"><button className="primary-cta compact" type="submit" disabled={profileSaving}>{profileSaving ? "Kaydediliyor..." : "Değişiklikleri kaydet"}</button><button className="text-action" type="button" onClick={() => void signOut()}><LogOut size={15} /> Çıkış yap</button></div>
             </form>
           ) : <p className="muted">Profil bilgileri yükleniyor...</p>}
+          {role === "super_admin" && (
+            <div className="role-manager">
+              <div className="role-manager-heading"><span className="eyebrow">YETKİ YÖNETİMİ</span><h3>Platform rolleri</h3><p>Rol atama ve kaldırma işlemleri kayıt altına alınır.</p></div>
+              <div className="role-search-row">
+                <input value={roleSearch} onChange={(e) => setRoleSearch(e.target.value)} placeholder="Kullanıcı adı ara..." onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void searchRoleTargets(); } }} />
+                <button className="primary-cta compact" type="button" onClick={() => void searchRoleTargets()} disabled={roleBusy}>{roleBusy ? "Aranıyor..." : "Ara"}</button>
+              </div>
+              <label className="role-select-label">Atanacak rol
+                <select value={roleSelection} onChange={(e) => setRoleSelection(e.target.value as typeof roleSelection)}>
+                  <option value="player">Oyuncu</option><option value="moderator">Moderatör</option><option value="admin">Admin</option><option value="super_admin">Super Admin</option>
+                </select>
+              </label>
+              {roleError && <p className="form-error" role="alert">{roleError}</p>}
+              {roleMessage && <p className="form-success" role="status">{roleMessage}</p>}
+              <div className="role-results">
+                {roleResults.map((target) => <div className="role-result" key={target.id}>
+                  <div><strong>@{target.username}</strong><span>{target.display_name || "Görünen ad yok"}</span><small>{target.roles.length ? target.roles.map((item) => roleLabels[item]).join(" · ") : "Rol ataması yok"}</small></div>
+                  <div className="role-result-actions">
+                    <button type="button" disabled={roleBusy || target.roles.includes(roleSelection)} onClick={() => void changeManagedRole(target, true)}>Ata</button>
+                    <button type="button" disabled={roleBusy || !target.roles.includes(roleSelection)} onClick={() => void changeManagedRole(target, false)}>Kaldır</button>
+                  </div>
+                </div>)}
+              </div>
+              <p className="role-manager-footnote">Misafir rolü otomatik tanımlanır. Son Super Admin yetkisi kaldırılamaz.</p>
+            </div>
+          )}
         </section>
       )}
 
