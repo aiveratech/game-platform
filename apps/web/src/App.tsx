@@ -29,6 +29,8 @@ type AuthMode = "login" | "signup" | "reset" | "update";
 type ManagedProfile = { id: string; username: string; display_name: string | null; roles: PlatformRole[] };
 type ReportRow = { id: string; reporter_id: string; reported_user_id: string | null; category: string; details: string | null; status: string; created_at: string };
 type OwnReportRow = { id: string; category: string; details: string | null; status: string; created_at: string; resolved_at: string | null };
+type FriendshipRow = { requester_id: string; addressee_id: string; status: string; created_at: string };
+type FriendView = FriendshipRow & { other_id: string; username: string; display_name: string | null };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -80,6 +82,12 @@ export default function App() {
   const [reports, setReports] = useState<ReportRow[]>([]);
   const [ownReports, setOwnReports] = useState<OwnReportRow[]>([]);
   const [ownReportsError, setOwnReportsError] = useState("");
+  const [friendSearch, setFriendSearch] = useState("");
+  const [friendSearchResults, setFriendSearchResults] = useState<ManagedProfile[]>([]);
+  const [friendships, setFriendships] = useState<FriendView[]>([]);
+  const [friendBusy, setFriendBusy] = useState(false);
+  const [friendMessage, setFriendMessage] = useState("");
+  const [friendError, setFriendError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -154,6 +162,47 @@ export default function App() {
       });
     return () => { active = false; };
   }, [session]);
+
+  const loadFriendships = async () => {
+    if (!supabase || !session?.user.id) return;
+    const { data, error } = await supabase.from("friendships").select("requester_id,addressee_id,status,created_at").or(`requester_id.eq.${session.user.id},addressee_id.eq.${session.user.id}`).order("created_at", { ascending: false }).limit(100);
+    if (error) { setFriendError("Arkadaş listesi yüklenemedi: " + error.message); return; }
+    const rows = (data ?? []) as FriendshipRow[];
+    const ids = [...new Set(rows.map((row) => row.requester_id === session.user.id ? row.addressee_id : row.requester_id))];
+    if (!ids.length) { setFriendships([]); return; }
+    const { data: profiles, error: profileError } = await supabase.from("profiles").select("id,username,display_name").in("id", ids);
+    if (profileError) { setFriendError("Kullanıcı bilgileri yüklenemedi."); return; }
+    setFriendships(rows.map((row) => {
+      const other_id = row.requester_id === session.user.id ? row.addressee_id : row.requester_id;
+      const p = (profiles ?? []).find((item) => item.id === other_id);
+      return { ...row, other_id, username: p?.username ?? "kullanıcı", display_name: p?.display_name ?? null };
+    }));
+  };
+
+  useEffect(() => { if (session?.user.id) void loadFriendships(); else setFriendships([]); }, [session]);
+
+  const searchFriends = async () => {
+    if (!supabase || !session) return;
+    const term = friendSearch.trim().replace(/^@/, "").toLowerCase();
+    if (term.length < 3) { setFriendError("En az 3 karakterlik kullanıcı adı gir."); return; }
+    setFriendBusy(true); setFriendError(""); setFriendMessage("");
+    const { data, error } = await supabase.from("profiles").select("id,username,display_name").ilike("username", `%${term}%`).neq("id", session.user.id).limit(10);
+    if (error) setFriendError("Kullanıcı araması başarısız: " + error.message);
+    else setFriendSearchResults(data ?? []);
+    setFriendBusy(false);
+  };
+
+  const runFriendAction = async (action: "request_friend" | "respond_friend_request" | "cancel_friend_request", target: FriendView | ManagedProfile, accept?: boolean) => {
+    if (!supabase || !session) return;
+    setFriendBusy(true); setFriendError(""); setFriendMessage("");
+    let error = null;
+    if (action === "request_friend") ({ error } = await supabase.rpc("request_friend", { _addressee_id: target.id }));
+    if (action === "respond_friend_request") ({ error } = await supabase.rpc("respond_friend_request", { _requester_id: (target as FriendView).requester_id, _accept: Boolean(accept) }));
+    if (action === "cancel_friend_request") ({ error } = await supabase.rpc("cancel_friend_request", { _addressee_id: target.id }));
+    if (error) setFriendError(error.message);
+    else { setFriendMessage("İşlem tamamlandı."); await loadFriendships(); }
+    setFriendBusy(false);
+  };
 
   const openAuth = (mode: AuthMode = "login") => {
     setAuthMode(mode);
@@ -400,6 +449,17 @@ export default function App() {
               {reportNotice && <p className="form-success" role="status">{reportNotice}</p>}
               <button className="primary-cta compact" type="submit" disabled={reportSubmitting}>{reportSubmitting ? "Gönderiliyor..." : "Bildirimi gönder"}</button>
             </form>
+          </section>
+          <section className="friends-panel">
+            <div className="role-manager-heading"><span className="eyebrow">TOPLULUK</span><h3>Arkadaşlar</h3><p>Kullanıcı adıyla oyuncu bul, istek gönder ve gelen istekleri yönet.</p></div>
+            <div className="role-search-row"><input value={friendSearch} onChange={(e) => setFriendSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void searchFriends(); } }} placeholder="Kullanıcı adı ara..." /><button className="primary-cta compact" type="button" onClick={() => void searchFriends()} disabled={friendBusy}>{friendBusy ? "Aranıyor..." : "Ara"}</button></div>
+            {friendError && <p className="form-error" role="alert">{friendError}</p>}{friendMessage && <p className="form-success" role="status">{friendMessage}</p>}
+            {friendSearchResults.map((target) => <div className="friend-row" key={target.id}><div><strong>@{target.username}</strong><small>{target.display_name || "Oyuncu"}</small></div><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("request_friend", target)}>Arkadaş ekle</button></div>)}
+            <div className="friend-list-heading">Arkadaşlık istekleri ve bağlantılar</div>
+            {friendships.length === 0 ? <p className="muted">Henüz arkadaşlık bağlantın yok.</p> : friendships.map((item) => <div className="friend-row" key={item.requester_id + item.addressee_id}><div><strong>@{item.username}</strong><small>{item.status === "accepted" ? "Arkadaş" : item.status === "pending" && item.addressee_id === session?.user.id ? "Gelen istek" : item.status === "pending" ? "Gönderilen istek" : item.status === "declined" ? "Reddedildi" : "Engellendi"}</small></div>
+              {item.status === "pending" && item.addressee_id === session?.user.id ? <div className="friend-actions"><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, true)}>Kabul et</button><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, false)}>Reddet</button></div> : item.status === "pending" ? <button type="button" disabled={friendBusy} onClick={() => void runFriendAction("cancel_friend_request", { id: item.addressee_id, username: item.username, display_name: item.display_name, roles: [] })}>İsteği iptal et</button> : null}
+            </div>)}
+            <button className="friend-refresh" type="button" onClick={() => void loadFriendships()} disabled={friendBusy}>Listeyi yenile</button>
           </section>
           <section className="own-reports">
             <div className="role-manager-heading"><span className="eyebrow">BİLDİRİM TAKİBİ</span><h3>Gönderdiğim bildirimler</h3><p>Şikâyetlerinin inceleme durumunu buradan takip edebilirsin.</p></div>
