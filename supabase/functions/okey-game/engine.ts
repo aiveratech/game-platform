@@ -70,8 +70,25 @@ function isValidGroup(group: Tile[], indicator: Tile, joker: { color: string; nu
   return runPossible;
 }
 
+function canWinPairs(hand: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
+  const counts = new Map<string, number>();
+  let wildCount = 0;
+  for (const tile of hand) {
+    if (tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number) {
+      wildCount++;
+      continue;
+    }
+    const face = tile.kind === "fake" ? joker : { color: tile.color, number: tile.number };
+    const key = `${face.color}:${face.number}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const oddGroups = [...counts.values()].filter((count) => count % 2 === 1).length;
+  return oddGroups <= wildCount && (wildCount - oddGroups) % 2 === 0;
+}
+
 export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
   if (hand.length !== 14) return false;
+  if (canWinPairs(hand, indicator, joker)) return true;
   const memo = new Map<number, boolean>();
   const fullMask = (1 << hand.length) - 1;
   const solve = (mask: number): boolean => {
