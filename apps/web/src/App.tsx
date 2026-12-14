@@ -327,7 +327,7 @@ export default function App() {
                 <label>Kullanıcı adı<input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="ornek_oyuncu" autoComplete="username" minLength={3} maxLength={24} required /></label>
                 <label>Görünen ad<input value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="Adın (isteğe bağlı)" maxLength={40} /></label>
               </>}
-              <label>E-posta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@eposta.com" autoComplete="email" required /></label>
+              {authMode !== "update" && <label>E-posta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ornek@eposta.com" autoComplete="email" required /></label>}
               {authMode !== "reset" && <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="En az 8 karakter" autoComplete={authMode === "signup" ? "new-password" : "current-password"} minLength={8} required /></label>}
               {authError && <p className="form-error" role="alert">{authError}</p>}
               {authNotice && <p className="form-success" role="status">{authNotice}</p>}
