@@ -438,6 +438,59 @@ export type Database = {
         }
         Relationships: []
       }
+      room_invites: {
+        Row: {
+          created_at: string
+          id: string
+          invitee_id: string
+          inviter_id: string
+          responded_at: string | null
+          room_id: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          invitee_id: string
+          inviter_id: string
+          responded_at?: string | null
+          room_id: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          invitee_id?: string
+          inviter_id?: string
+          responded_at?: string | null
+          room_id?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "room_invites_invitee_id_fkey"
+            columns: ["invitee_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "room_invites_inviter_id_fkey"
+            columns: ["inviter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "room_invites_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "game_rooms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_roles: {
         Row: {
           assigned_at: string
@@ -490,6 +543,34 @@ export type Database = {
       cancel_friend_request: {
         Args: { _addressee_id: string }
         Returns: undefined
+      }
+      create_game_room: {
+        Args: { _game_code: string; _is_private?: boolean; _name: string }
+        Returns: string
+      }
+      invite_friend_to_room: {
+        Args: { _invitee_id: string; _room_id: string }
+        Returns: string
+      }
+      join_game_room: {
+        Args: { _invite_id?: string; _room_id: string }
+        Returns: string
+      }
+      leave_game_room: { Args: { _session_id: string }; Returns: boolean }
+      list_lobby_rooms: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_by: string
+          game_code: string
+          game_name: string
+          is_private: boolean
+          max_players: number
+          player_count: number
+          room_id: string
+          room_name: string
+          session_id: string
+          session_status: Database["public"]["Enums"]["game_session_status"]
+        }[]
       }
       request_friend: { Args: { _addressee_id: string }; Returns: undefined }
       respond_friend_request: {
