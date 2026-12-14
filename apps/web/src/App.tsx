@@ -705,9 +705,9 @@ export default function App() {
           {!okeyView ? <div className="okey-lobby-board">
             <div className="okey-waiting-copy"><span className="okey-live-dot" /> MASA HAZIRLANIYOR</div>
             <h3>Dört kişilik masa</h3>
-            <p>Diğer oyuncuların katılması bekleniyor. Dört koltuk dolduğunda masa sahibi oyunu başlatabilir.</p>
+            <p>Masada {lobbyRooms.find((room) => room.session_id === activeOkeySession)?.player_count ?? 1}/4 oyuncu var. Dört koltuk dolduğunda masa sahibi oyunu başlatabilir.</p>
             <div className="okey-empty-seats">{[1,2,3,4].map((seat) => <div className="okey-empty-seat" key={seat}><span>＋</span><small>{seat}. KOLTUK</small></div>)}</div>
-            {lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button className="okey-primary-action" type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Oyunu başlat <span>→</span></button>}
+            {lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button className="okey-primary-action" type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy || (lobbyRooms.find((room) => room.session_id === activeOkeySession)?.player_count ?? 1) !== 4}>Oyunu başlat <span>→</span></button>}
           </div> : <>
             <div className="okey-game-meta">
               <span><i className="okey-live-dot" /> {okeyView.phase === "finished" ? "OYUN TAMAMLANDI" : "CANLI OYUN"}</span>
