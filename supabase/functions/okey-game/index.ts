@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { createDeck, getJoker, type Tile } from "./engine.ts";
+import { canWin, createDeck, getJoker, type Tile } from "./engine.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -22,6 +22,7 @@ function publicView(state: GameState, userId: string) {
     needsDiscard: state.needsDiscard,
     turnNumber: state.turnNumber,
     startedAt: state.startedAt,
+    winnerId: state.winnerId ?? null,
   };
 }
 Deno.serve(async (req: Request) => {
@@ -79,6 +80,7 @@ Deno.serve(async (req: Request) => {
 
     if (!state) return json({ error: "Game has not started" }, 409);
     if (action === "state") return json({ state: publicView(state, userId) });
+    if (state.phase === "finished") return json({ error: "Game has finished", state: publicView(state, userId) }, 409);
     const current = state.players.find((p) => p.seat === state!.currentSeat);
     if (!current || current.userId !== userId) return json({ error: "It is not your turn" }, 403);
 
@@ -97,8 +99,13 @@ Deno.serve(async (req: Request) => {
       const [tile] = state.hands[userId].splice(index, 1);
       state.discard.push(tile);
       state.needsDiscard = false;
-      state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
-      state.turnNumber += 1;
+      if (canWin(state.hands[userId], state.indicator, state.joker)) {
+        state.phase = "finished";
+        state.winnerId = userId;
+      } else {
+        state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
+        state.turnNumber += 1;
+      }
     }
 
     const nextVersion = Number(stored.version) + 1;
@@ -106,7 +113,9 @@ Deno.serve(async (req: Request) => {
       .update({ state, version: nextVersion, updated_at: new Date().toISOString() })
       .eq("session_id", sessionId).eq("version", stored.version).select("version").maybeSingle();
     if (updateStateError || !updated) return json({ error: "Game changed concurrently; refresh the table" }, 409);
-    await admin.from("game_sessions").update({ state_version: nextVersion }).eq("id", sessionId);
+    await admin.from("game_sessions").update(state.phase === "finished"
+      ? { status: "finished", finished_at: new Date().toISOString(), state_version: nextVersion }
+      : { state_version: nextVersion }).eq("id", sessionId);
     return json({ state: publicView(state, userId) });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Unexpected server error" }, 500);
