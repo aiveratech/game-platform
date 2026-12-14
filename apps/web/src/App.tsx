@@ -32,6 +32,7 @@ type OwnReportRow = { id: string; category: string; details: string | null; stat
 type FriendshipRow = { requester_id: string; addressee_id: string; status: string; created_at: string };
 type FriendView = FriendshipRow & { id: string; other_id: string; username: string; display_name: string | null };
 type FriendSearchTarget = { id: string; username: string; display_name: string | null };
+type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -89,6 +90,11 @@ export default function App() {
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendMessage, setFriendMessage] = useState("");
   const [friendError, setFriendError] = useState("");
+  const [activeChat, setActiveChat] = useState<string | null>(null);
+  const [chatMessages, setChatMessages] = useState<DirectMessage[]>([]);
+  const [messageDraft, setMessageDraft] = useState("");
+  const [messageBusy, setMessageBusy] = useState(false);
+  const [messageError, setMessageError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
   const [reportCategory, setReportCategory] = useState("Uygunsuz davranış");
   const [reportDetails, setReportDetails] = useState("");
@@ -205,6 +211,32 @@ export default function App() {
     setFriendBusy(false);
   };
 
+  const loadChatMessages = async (friendId: string) => {
+    if (!supabase || !session?.user.id) return;
+    const me = session.user.id;
+    const filter = "and(sender_id.eq." + me + ",recipient_id.eq." + friendId + "),and(sender_id.eq." + friendId + ",recipient_id.eq." + me + ")";
+    const { data, error } = await supabase.from("messages").select("id,sender_id,recipient_id,body,created_at,read_at").or(filter).order("created_at", { ascending: true }).limit(100);
+    if (error) { setMessageError("Mesajlar yüklenemedi: " + error.message); return; }
+    setChatMessages((data ?? []) as DirectMessage[]);
+    const unreadIds = (data ?? []).filter((item) => item.recipient_id === me && !item.read_at).map((item) => item.id);
+    if (unreadIds.length) {
+      const readAt = new Date().toISOString();
+      const { error: readError } = await supabase.from("messages").update({ read_at: readAt }).in("id", unreadIds);
+      if (readError) setMessageError("Okundu bilgisi güncellenemedi.");
+      else setChatMessages((current) => current.map((item) => unreadIds.includes(item.id) ? { ...item, read_at: readAt } : item));
+    }
+  };
+
+  const sendDirectMessage = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const body = messageDraft.trim();
+    if (!supabase || !session || !activeChat || !body || body.length > 2000) return;
+    setMessageBusy(true); setMessageError("");
+    const { error } = await supabase.from("messages").insert({ sender_id: session.user.id, recipient_id: activeChat, body });
+    if (error) setMessageError(error.message);
+    else { setMessageDraft(""); await loadChatMessages(activeChat); }
+    setMessageBusy(false);
+  };
   const openAuth = (mode: AuthMode = "login") => {
     setAuthMode(mode);
     setAuthError("");
@@ -459,8 +491,17 @@ export default function App() {
             <div className="friend-list-heading">Arkadaşlık istekleri ve bağlantılar</div>
             {friendships.length === 0 ? <p className="muted">Henüz arkadaşlık bağlantın yok.</p> : friendships.map((item) => <div className="friend-row" key={item.requester_id + item.addressee_id}><div><strong>@{item.username}</strong><small>{item.status === "accepted" ? "Arkadaş" : item.status === "pending" && item.addressee_id === session?.user.id ? "Gelen istek" : item.status === "pending" ? "Gönderilen istek" : item.status === "declined" ? "Reddedildi" : "Engellendi"}</small></div>
               {item.status === "pending" && item.addressee_id === session?.user.id ? <div className="friend-actions"><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, true)}>Kabul et</button><button type="button" disabled={friendBusy} onClick={() => void runFriendAction("respond_friend_request", item, false)}>Reddet</button></div> : item.status === "pending" ? <button type="button" disabled={friendBusy} onClick={() => void runFriendAction("cancel_friend_request", { id: item.addressee_id, username: item.username, display_name: item.display_name })}>İsteği iptal et</button> : null}
+               {item.status === "accepted" && <button type="button" onClick={() => { setActiveChat(item.other_id); setMessageError(""); void loadChatMessages(item.other_id); }}>Mesajlaş</button>}
             </div>)}
-            <button className="friend-refresh" type="button" onClick={() => void loadFriendships()} disabled={friendBusy}>Listeyi yenile</button>
+            {activeChat && friendships.some((item) => item.other_id === activeChat && item.status === "accepted") && <section className="direct-chat">
+<div className="friend-list-heading">Özel mesajlaşma</div>
+<div className="chat-messages" aria-live="polite">
+{chatMessages.length === 0 ? <p className="muted">Henüz mesaj yok. İlk mesajı sen gönder.</p> : chatMessages.map((message) => <article className={message.sender_id === session?.user.id ? "chat-message mine" : "chat-message"} key={message.id}><p>{message.body}</p><small>{new Date(message.created_at).toLocaleString("tr-TR")}{message.sender_id === session?.user.id && message.read_at ? " · Okundu" : ""}</small></article>)}
+</div>
+{messageError && <p className="form-error" role="alert">{messageError}</p>}
+<form className="chat-compose" onSubmit={sendDirectMessage}><textarea value={messageDraft} onChange={(event) => setMessageDraft(event.target.value)} maxLength={2000} rows={2} placeholder="Mesajını yaz..." required /><button className="primary-cta compact" type="submit" disabled={messageBusy || !messageDraft.trim()}>{messageBusy ? "Gönderiliyor..." : "Gönder"}</button></form>
+</section>}
+<button className="friend-refresh" type="button" onClick={() => void loadFriendships()} disabled={friendBusy}>Listeyi yenile</button>
           </section>
           <section className="own-reports">
             <div className="role-manager-heading"><span className="eyebrow">BİLDİRİM TAKİBİ</span><h3>Gönderdiğim bildirimler</h3><p>Şikâyetlerinin inceleme durumunu buradan takip edebilirsin.</p></div>
