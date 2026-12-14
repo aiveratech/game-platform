@@ -1,50 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createDeck, getJoker, type Tile } from "./engine.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-type Tile = { id: string; color: string; number: number; kind: "normal" | "fake" };
-type GameState = {
-  phase: "playing";
-  players: { userId: string; seat: number; username: string }[];
-  hands: Record<string, Tile[]>;
-  wall: Tile[];
-  discard: Tile[];
-  indicator: Tile;
-  joker: { color: string; number: number };
-  currentSeat: number;
-  needsDiscard: boolean;
-  turnNumber: number;
-  startedAt: string;
-};
-const colors = ["red", "blue", "black", "yellow"];
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...cors, "Content-Type": "application/json" },
-});
-function shuffled<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const random = new Uint32Array(1);
-    crypto.getRandomValues(random);
-    const j = random[0] % (i + 1);
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
-}
-function createDeck(): Tile[] {
-  const deck: Tile[] = [];
-  for (const color of colors) for (let number = 1; number <= 13; number++) {
-    for (let copy = 0; copy < 2; copy++) deck.push({ id: crypto.randomUUID(), color, number, kind: "normal" });
-  }
-  deck.push(
-    { id: crypto.randomUUID(), color: "special", number: 0, kind: "fake" },
-    { id: crypto.randomUUID(), color: "special", number: 0, kind: "fake" },
-  );
-  return shuffled(deck);
-}
-function nextNumber(number: number) { return number === 13 ? 1 : number + 1; }
 function publicView(state: GameState, userId: string) {
   const own = state.players.find((p) => p.userId === userId);
   return {
@@ -102,7 +63,7 @@ Deno.serve(async (req: Request) => {
       const deck = createDeck();
       const indicatorIndex = deck.findIndex((t) => t.kind === "normal");
       const indicator = deck.splice(indicatorIndex, 1)[0];
-      const joker = { color: indicator.color, number: nextNumber(indicator.number) };
+      const joker = getJoker(indicator);
       const hands: Record<string, Tile[]> = {};
       for (const p of players) hands[p.userId] = [];
       // Dealer is seat 1 and receives 15; the other three receive 14.
