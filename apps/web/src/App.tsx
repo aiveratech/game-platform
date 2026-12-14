@@ -299,6 +299,10 @@ export default function App() {
     if (error) setStaffError("Şikâyet durumu güncellenemedi: " + error.message);
     await loadStaffData(); setStaffLoading(false);
   };
+  useEffect(() => {
+    if (profileEditing && ["moderator", "admin", "super_admin"].includes(role)) void loadStaffData();
+  }, [profileEditing, role]);
+
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
