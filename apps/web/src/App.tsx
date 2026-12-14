@@ -705,9 +705,9 @@ export default function App() {
           {!okeyView ? <div className="okey-lobby-board">
             <div className="okey-waiting-copy"><span className="okey-live-dot" /> MASA HAZIRLANIYOR</div>
             <h3>Dört kişilik masa</h3>
-            <p>Masada {lobbyRooms.find((room) => room.session_id === activeOkeySession)?.player_count ?? 1}/4 oyuncu var. Dört koltuk dolduğunda masa sahibi oyunu başlatabilir.</p>
+            <p>Tek başına oyna: masaya üç yapay zekâ rakip katılacak.</p>
             <div className="okey-empty-seats">{[1,2,3,4].map((seat) => <div className="okey-empty-seat" key={seat}><span>＋</span><small>{seat}. KOLTUK</small></div>)}</div>
-            {lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button className="okey-primary-action" type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy || (lobbyRooms.find((room) => room.session_id === activeOkeySession)?.player_count ?? 1) !== 4}>Oyunu başlat <span>→</span></button>}
+            {lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button className="okey-primary-action" type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Botlarla oyna <span>→</span></button>}
           </div> : <>
             <div className="okey-game-meta">
               <span><i className="okey-live-dot" /> {okeyView.phase === "finished" ? "OYUN TAMAMLANDI" : "CANLI OYUN"}</span>
@@ -716,7 +716,7 @@ export default function App() {
             <div className="okey-board">
               {okeyView.players.map((p) => <div className={`okey-player okey-player-${p.seat} ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}>
                 <div className="okey-avatar">{p.username.slice(0,1).toLocaleUpperCase("tr-TR")}</div>
-                <div className="okey-player-copy"><strong>{p.username}</strong><small>{p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
+                <div className="okey-player-copy"><strong>{p.username}</strong><small>{(p as any).isBot ? "YAPAY ZEKÂ" : p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
                 <span className="okey-player-count">{p.tileCount}</span>
               </div>)}
               <div className="okey-board-center">
