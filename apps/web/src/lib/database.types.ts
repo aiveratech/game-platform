@@ -572,6 +572,22 @@ export type Database = {
           session_status: Database["public"]["Enums"]["game_session_status"]
         }[]
       }
+      list_my_game_sessions: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_by: string
+          game_code: string
+          game_name: string
+          max_players: number
+          my_seat: number
+          player_count: number
+          room_id: string
+          room_name: string
+          session_id: string
+          session_status: Database["public"]["Enums"]["game_session_status"]
+          state_version: number
+        }[]
+      }
       request_friend: { Args: { _addressee_id: string }; Returns: undefined }
       respond_friend_request: {
         Args: { _accept: boolean; _requester_id: string }
