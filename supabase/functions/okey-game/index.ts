@@ -6,6 +6,9 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+}
 function publicView(state: GameState, userId: string) {
   const own = state.players.find((p) => p.userId === userId);
   return {
@@ -52,7 +55,7 @@ Deno.serve(async (req: Request) => {
     const { data: roster, error: rosterError } = await admin.from("game_players").select("user_id,seat,profiles(username)").eq("session_id", sessionId).is("left_at", null).order("seat");
     if (rosterError) return json({ error: "Could not load table" }, 500);
     const players = (roster ?? []).map((p: any) => ({ userId: p.user_id, seat: p.seat, username: p.profiles?.username ?? "Oyuncu" }));
-    if (players.length !== 4) return json({ error: "Okey requires exactly four active players", playersRequired: 4, playersPresent: players.length }, 409);
+    if (action === "start" && players.length !== 4) return json({ error: "Okey requires exactly four active players", playersRequired: 4, playersPresent: players.length }, 409);
 
     const { data: stored, error: stateError } = await admin.from("okey_game_states").select("state,version").eq("session_id", sessionId).maybeSingle();
     if (stateError) return json({ error: "Game state unavailable" }, 500);
@@ -78,7 +81,7 @@ Deno.serve(async (req: Request) => {
       return json({ state: publicView(state, userId) });
     }
 
-    if (!state) return json({ error: "Game has not started" }, 409);
+    if (!state) return json({ error: "Game has not started" }, action === "state" ? 200 : 409);
     if (action === "state") return json({ state: publicView(state, userId) });
     if (state.phase === "finished") return json({ error: "Game has finished", state: publicView(state, userId) }, 409);
     const current = state.players.find((p) => p.seat === state!.currentSeat);
