@@ -30,7 +30,8 @@ type ManagedProfile = { id: string; username: string; display_name: string | nul
 type ReportRow = { id: string; reporter_id: string; reported_user_id: string | null; category: string; details: string | null; status: string; created_at: string };
 type OwnReportRow = { id: string; category: string; details: string | null; status: string; created_at: string; resolved_at: string | null };
 type FriendshipRow = { requester_id: string; addressee_id: string; status: string; created_at: string };
-type FriendView = FriendshipRow & { other_id: string; username: string; display_name: string | null };
+type FriendView = FriendshipRow & { id: string; other_id: string; username: string; display_name: string | null };
+type FriendSearchTarget = { id: string; username: string; display_name: string | null };
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -83,7 +84,7 @@ export default function App() {
   const [ownReports, setOwnReports] = useState<OwnReportRow[]>([]);
   const [ownReportsError, setOwnReportsError] = useState("");
   const [friendSearch, setFriendSearch] = useState("");
-  const [friendSearchResults, setFriendSearchResults] = useState<ManagedProfile[]>([]);
+  const [friendSearchResults, setFriendSearchResults] = useState<FriendSearchTarget[]>([]);
   const [friendships, setFriendships] = useState<FriendView[]>([]);
   const [friendBusy, setFriendBusy] = useState(false);
   const [friendMessage, setFriendMessage] = useState("");
@@ -175,7 +176,7 @@ export default function App() {
     setFriendships(rows.map((row) => {
       const other_id = row.requester_id === session.user.id ? row.addressee_id : row.requester_id;
       const p = (profiles ?? []).find((item) => item.id === other_id);
-      return { ...row, other_id, username: p?.username ?? "kullanıcı", display_name: p?.display_name ?? null };
+      return { ...row, id: other_id, other_id, username: p?.username ?? "kullanıcı", display_name: p?.display_name ?? null };
     }));
   };
 
@@ -192,7 +193,7 @@ export default function App() {
     setFriendBusy(false);
   };
 
-  const runFriendAction = async (action: "request_friend" | "respond_friend_request" | "cancel_friend_request", target: FriendView | ManagedProfile, accept?: boolean) => {
+  const runFriendAction = async (action: "request_friend" | "respond_friend_request" | "cancel_friend_request", target: FriendView | FriendSearchTarget, accept?: boolean) => {
     if (!supabase || !session) return;
     setFriendBusy(true); setFriendError(""); setFriendMessage("");
     let error = null;
