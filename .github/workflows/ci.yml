@@ -1,0 +1,17 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  repository-integrity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify architecture baseline
+        run: |
+          test -f README.md
+          test -f docs/ARCHITECTURE.md
+          test -f docs/PRODUCT_SCOPE.md
+          test -f docs/ROLES_AND_PERMISSIONS.md
+          test -f docs/QUALITY_GATES.md
