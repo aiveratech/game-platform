@@ -22,6 +22,8 @@ jobs:
           test -f docs/QUALITY_GATES.md
           test -f supabase/migrations/20261214181529_initial_platform_schema.sql
           test -f supabase/migrations/20261214181544_harden_functions_and_rls.sql
+          test -f supabase/migrations/20261214183238_least_privilege_roles_and_staff_policies.sql
+          test -f supabase/migrations/20261214183302_consolidate_role_read_policies.sql
       - name: Install web dependencies
         working-directory: apps/web
         run: npm install
