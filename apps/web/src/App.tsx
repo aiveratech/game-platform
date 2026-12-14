@@ -35,6 +35,7 @@ type FriendSearchTarget = { id: string; username: string; display_name: string |
 type DirectMessage = { id: string; sender_id: string; recipient_id: string; body: string; created_at: string; read_at: string | null };
 type MessageSummary = { lastMessage: string; lastAt: string; unreadCount: number };
 type LobbyRoom = { room_id: string; game_code: string; game_name: string; room_name: string; is_private: boolean; created_by: string; session_id: string; session_status: string; player_count: number; max_players: number };
+type MyGameSession = { session_id: string; room_id: string; room_name: string; game_code: string; game_name: string; session_status: string; created_by: string; player_count: number; max_players: number; my_seat: number; state_version: number };
 type RoomInvite = { id: string; room_id: string; inviter_id: string; status: string; created_at: string };
 type OkeyTile = { id: string; color: string; number: number; kind: "normal" | "fake" };
 type OkeyView = { phase: string; winnerId?: string | null; players: { userId: string; seat: number; username: string; tileCount: number }[]; hand: OkeyTile[]; wallCount: number; discardTop: OkeyTile | null; discardCount: number; indicator: OkeyTile; joker: { color: string; number: number }; currentSeat: number; isMyTurn: boolean; needsDiscard: boolean; turnNumber: number; startedAt: string };
@@ -102,6 +103,7 @@ export default function App() {
   const [messageError, setMessageError] = useState("");
   const [messageSummaries, setMessageSummaries] = useState<Record<string, MessageSummary>>({});
   const [lobbyRooms, setLobbyRooms] = useState<LobbyRoom[]>([]);
+  const [myGameSessions, setMyGameSessions] = useState<MyGameSession[]>([]);
   const [roomInvites, setRoomInvites] = useState<RoomInvite[]>([]);
   const [roomName, setRoomName] = useState("");
   const [roomGame, setRoomGame] = useState("okey");
@@ -198,6 +200,17 @@ export default function App() {
     if (invitesResult.error) setRoomError("Oda davetleri yüklenemedi."); else setRoomInvites((invitesResult.data ?? []) as RoomInvite[]);
   };
 
+  const loadMyGameSessions = async () => {
+    if (!supabase || !session?.user.id) { setMyGameSessions([]); return; }
+    const { data, error } = await supabase.rpc("list_my_game_sessions");
+    if (error) setRoomError("Devam eden masalar yüklenemedi: " + error.message);
+    else {
+      const rows = (data ?? []) as MyGameSession[];
+      setMyGameSessions(rows);
+      if (!activeOkeySession && rows.length) void loadOkeyState(rows[0].session_id);
+    }
+  };
+
   const createRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); if (!supabase || !session) return;
     setRoomBusy(true); setRoomError(""); setRoomNotice("");
@@ -216,7 +229,7 @@ export default function App() {
   const loadOkeyState = async (sessionId: string) => {
     if (!supabase) return; setOkeyBusy(true); setOkeyError("");
     const { data, error } = await supabase.functions.invoke("okey-game", { body: { sessionId, action: "state" } });
-    if (data?.error === "Game has not started") { setActiveOkeySession(sessionId); setOkeyView(null); setOkeyError(""); }
+    if (data?.error === "Game has not started" || data?.error === "Okey requires exactly four active players") { setActiveOkeySession(sessionId); setOkeyView(null); setOkeyError(""); }
     else if (error || data?.error) setOkeyError(data?.error ?? error?.message ?? "Oyun durumu alınamadı.");
     else { setActiveOkeySession(sessionId); setOkeyView(data.state as OkeyView); }
     setOkeyBusy(false);
@@ -253,7 +266,19 @@ export default function App() {
 
   useEffect(() => { if (session?.user.id) void loadFriendships(); else setFriendships([]); }, [session]);
 
-  useEffect(() => { if (session?.user.id) void loadLobby(); else { setLobbyRooms([]); setRoomInvites([]); } }, [session]);
+  useEffect(() => { if (session?.user.id) { void loadLobby(); void loadMyGameSessions(); } else { setLobbyRooms([]); setRoomInvites([]); setMyGameSessions([]); setActiveOkeySession(null); setOkeyView(null); } }, [session]);
+
+  useEffect(() => {
+    if (!supabase || !session?.user.id || !activeOkeySession) return;
+    const client = supabase;
+    const channel = client.channel("okey-session-" + activeOkeySession)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "game_sessions", filter: "id=eq." + activeOkeySession }, () => {
+        void loadOkeyState(activeOkeySession);
+        void loadMyGameSessions();
+      })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [session?.user.id, activeOkeySession]);
 
   const searchFriends = async () => {
     if (!supabase || !session) return;
@@ -673,6 +698,7 @@ export default function App() {
 
         {session && activeOkeySession && <section className="okey-table-section" aria-label="Okey masası">\n          <div className="section-heading"><div><div className="eyebrow">CANLI MASA</div><h2>Okey masası</h2><p>Hamleler sunucu tarafından doğrulanır.</p></div><button type="button" className="friend-refresh" onClick={() => void loadOkeyState(activeOkeySession)} disabled={okeyBusy}>Durumu yenile</button></div>\n          {okeyError && <p className="form-error" role="alert">{okeyError}</p>}\n          {!okeyView ? <div className="okey-waiting"><p>Oyun henüz başlamadı. Dört oyuncu masaya katıldığında masa sahibi oyunu başlatabilir.</p>{lobbyRooms.some((room) => room.session_id === activeOkeySession && room.created_by === session.user.id) && <button type="button" onClick={() => void runOkeyAction("start")} disabled={okeyBusy}>Oyunu başlat</button>}</div> : <>\n            <div className="okey-status"><span>Sıra: {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "—"}</span><span>Deste: {okeyView.wallCount}</span><span>Gösterge: {okeyView.indicator.color} {okeyView.indicator.number}</span><span>Okey: {okeyView.joker.color} {okeyView.joker.number}</span>{okeyView.winnerId && <span>Kazanan: {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"}</span>}</div>\n            <div className="okey-seats">{okeyView.players.map((p) => <div className={`okey-seat ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}><strong>{p.username}</strong><small>{p.tileCount} taş · {p.seat}. koltuk</small></div>)}</div>\n            <div className="okey-discard"><span>Atılan taş</span><strong>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : `${okeyView.discardTop.color} ${okeyView.discardTop.number}`) : "Henüz taş atılmadı"}</strong><span>{okeyView.discardCount} taş</span></div>\n            <div className="okey-actions"><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button><button type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taş al</button></div>\n            <div className="okey-hand"><strong>Taşların ({okeyView.hand.length}) · Atmak için taşa dokun</strong><div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}>{tile.kind === "fake" ? okeyView.joker.number : tile.number}<small>{tile.kind === "fake" ? "Sahte Okey" : tile.color}</small></button>)}</div></div>\n          </>}\n        </section>}\n        {session && <section className="lobby-section" id="lobby">
           <div className="section-heading"><div><div className="eyebrow">OYUN LOBİSİ</div><h2>Oda oluştur, arkadaşlarını çağır</h2><p>Herkese açık masalara katıl veya özel odanı arkadaşlarınla paylaş.</p></div><button className="friend-refresh" type="button" onClick={() => void loadLobby()} disabled={roomBusy}>Lobiyi yenile</button></div>
+          {myGameSessions.length > 0 && <div className="room-invites"><strong>Devam eden / bekleyen masaların</strong>{myGameSessions.map((item) => <div className="room-row" key={item.session_id}><div><strong>{item.room_name}</strong><small>{item.game_name} · {item.player_count}/{item.max_players} oyuncu · {item.session_status === "active" ? "Oyun sürüyor" : "Oyuncu bekleniyor"} · {item.my_seat}. koltuk</small></div><button type="button" disabled={okeyBusy} onClick={() => void loadOkeyState(item.session_id)}>Masaya dön</button></div>)}</div>}
           <form className="room-create-form" onSubmit={createRoom}>
             <label>Oyun<select value={roomGame} onChange={(event) => setRoomGame(event.target.value)}>{games.map((game) => <option key={game.id} value={game.id === "101" ? "okey_101" : game.id}>{game.name}</option>)}</select></label>
             <label>Oda adı<input value={roomName} onChange={(event) => setRoomName(event.target.value)} minLength={2} maxLength={60} placeholder="Örn. Akşam Okey Masası" required /></label>
@@ -682,7 +708,7 @@ export default function App() {
           {roomError && <p className="form-error" role="alert">{roomError}</p>}{roomNotice && <p className="form-success" role="status">{roomNotice}</p>}
           {roomInvites.length > 0 && <div className="room-invites"><strong>Gelen oda davetleri</strong>{roomInvites.map((invite) => <div className="room-row" key={invite.id}><span>Özel oda daveti · {new Date(invite.created_at).toLocaleString("tr-TR")}</span><button type="button" disabled={roomBusy} onClick={() => void joinRoom(invite.room_id, invite.id)}>Kabul et ve katıl</button></div>)}</div>}
           <div className="lobby-room-list"><strong>Açık odalar</strong>
-            {lobbyRooms.length === 0 ? <p className="muted">Şu anda katılabileceğin açık oda yok. Oda oluşturmak için oyunun yönetim tarafından etkinleştirilmiş olması gerekir.</p> : lobbyRooms.map((room) => <article className="room-row" key={room.room_id}><div><strong>{room.room_name}</strong><small>{room.game_name} · {room.player_count}/{room.max_players} oyuncu · {room.is_private ? "Özel" : "Herkese açık"}</small></div><div className="room-row-actions">{room.created_by === session.user.id && <button type="button" disabled={roomBusy} onClick={() => { setActiveOkeySession(room.session_id); setOkeyView(null); setOkeyError(""); }}>Masayı aç</button>}{room.created_by === session.user.id && <button type="button" disabled={roomBusy} onClick={() => { setActiveOkeySession(room.session_id); setOkeyView(null); setOkeyError(""); }}>Masayı aç</button>}{room.created_by === session.user.id && friendships.filter((friend) => friend.status === "accepted").length > 0 && <select aria-label="Davet edilecek arkadaş" defaultValue="" onChange={(event) => { if (event.target.value) void inviteFriendToRoom(room.room_id, event.target.value); }}><option value="">Arkadaş davet et</option>{friendships.filter((friend) => friend.status === "accepted").map((friend) => <option key={friend.other_id} value={friend.other_id}>@{friend.username}</option>)}</select>}{!room.is_private && <button type="button" disabled={roomBusy || room.player_count >= room.max_players} onClick={() => void joinRoom(room.room_id)}>Katıl</button>}</div></article>) }
+            {lobbyRooms.length === 0 ? <p className="muted">Şu anda katılabileceğin açık oda yok. Oda oluşturmak için oyunun yönetim tarafından etkinleştirilmiş olması gerekir.</p> : lobbyRooms.map((room) => <article className="room-row" key={room.room_id}><div><strong>{room.room_name}</strong><small>{room.game_name} · {room.player_count}/{room.max_players} oyuncu · {room.is_private ? "Özel" : "Herkese açık"}</small></div><div className="room-row-actions">{room.created_by === session.user.id && <button type="button" disabled={roomBusy} onClick={() => void loadOkeyState(room.session_id)}>Masayı aç</button>}{room.created_by === session.user.id && friendships.filter((friend) => friend.status === "accepted").length > 0 && <select aria-label="Davet edilecek arkadaş" defaultValue="" onChange={(event) => { if (event.target.value) void inviteFriendToRoom(room.room_id, event.target.value); }}><option value="">Arkadaş davet et</option>{friendships.filter((friend) => friend.status === "accepted").map((friend) => <option key={friend.other_id} value={friend.other_id}>@{friend.username}</option>)}</select>}{!room.is_private && <button type="button" disabled={roomBusy || room.player_count >= room.max_players} onClick={() => void joinRoom(room.room_id)}>Katıl</button>}</div></article>) }
           </div>
         </section>}
         <section className="games-section" id="games">
