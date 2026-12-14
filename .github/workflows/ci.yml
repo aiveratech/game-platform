@@ -13,6 +13,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Verify repository baseline
+        run: |
+          test -f README.md
+          test -f docs/ARCHITECTURE.md
+          test -f docs/PRODUCT_SCOPE.md
+          test -f docs/ROLES_AND_PERMISSIONS.md
+          test -f docs/QUALITY_GATES.md
+          test -f supabase/migrations/20261214181529_initial_platform_schema.sql
+          test -f supabase/migrations/20261214181544_harden_functions_and_rls.sql
       - name: Install web dependencies
         working-directory: apps/web
         run: npm install
