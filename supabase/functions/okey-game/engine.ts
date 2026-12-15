@@ -161,6 +161,24 @@ function createHandEvaluator(
   return solve;
 }
 
+/** Expands tiles opponents deliberately picked from the discard pile into plausible meld-interest faces. */
+export function opponentThreatFaces(pickedTiles: Tile[]): string[] {
+  const faces = new Set<string>();
+  const colors = ["red", "blue", "black", "yellow"];
+  for (const tile of pickedTiles) {
+    if (tile.kind !== "normal") continue;
+    faces.add(`${tile.color}:${tile.number}`);
+    for (const delta of [-2, -1, 1, 2]) {
+      const number = tile.number + delta;
+      if (number >= 1 && number <= 13) faces.add(`${tile.color}:${number}`);
+    }
+    for (const color of colors) {
+      if (color !== tile.color) faces.add(`${color}:${tile.number}`);
+    }
+  }
+  return [...faces];
+}
+
 /** Scores the best non-overlapping meld and pair arrangement in a hand. */
 export function botHandStrength(
   hand: Tile[],
