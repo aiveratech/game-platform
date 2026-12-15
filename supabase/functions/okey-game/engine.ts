@@ -115,14 +115,13 @@ export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; nu
   return solve(fullMask);
 }
 
-/** Scores the best non-overlapping meld and pair arrangement in a hand. */
-export function botHandStrength(
+/** Builds a memoized whole-hand evaluator shared across candidate discards. */
+function createHandEvaluator(
   hand: Tile[],
   indicator: Tile,
   joker: { color: string; number: number },
-): number {
+): (mask: number) => number {
   const memo = new Map<number, number>();
-  const fullMask = (1 << hand.length) - 1;
   const isWild = (tile: Tile) =>
     tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number;
   const faceKey = (tile: Tile) => {
@@ -136,7 +135,6 @@ export function botHandStrength(
     let first = 0;
     while ((mask & (1 << first)) === 0) first++;
     const withoutFirst = mask & ~(1 << first);
-    // Keeping a tile unmatched is always an option; pairs are useful but weaker than melds.
     let best = solve(withoutFirst);
     for (let i = first + 1; i < hand.length; i++) {
       if (!(mask & (1 << i))) continue;
@@ -151,8 +149,7 @@ export function botHandStrength(
       if (size - 1 > remaining.length) continue;
       for (const rest of choose(remaining, size - 1)) {
         const indices = [first, ...rest];
-        const group = indices.map((index) => hand[index]);
-        if (!isValidGroup(group, indicator, joker)) continue;
+        if (!isValidGroup(indices.map((index) => hand[index]), indicator, joker)) continue;
         const nextMask = indices.reduce((value, index) => value & ~(1 << index), mask);
         best = Math.max(best, size * 100 + solve(nextMask));
       }
@@ -160,7 +157,16 @@ export function botHandStrength(
     memo.set(mask, best);
     return best;
   };
-  return solve(fullMask);
+  return solve;
+}
+
+/** Scores the best non-overlapping meld and pair arrangement in a hand. */
+export function botHandStrength(
+  hand: Tile[],
+  indicator: Tile,
+  joker: { color: string; number: number },
+): number {
+  return createHandEvaluator(hand, indicator, joker)((1 << hand.length) - 1);
 }
 
 /** Estimates how useful a tile is to retain in a bot hand. Higher is better. */
@@ -183,9 +189,10 @@ export function chooseBotDiscardIndex(
   let bestIndex = 0;
   let bestStrength = Number.NEGATIVE_INFINITY;
   let bestTieBreak = Number.NEGATIVE_INFINITY;
+  const evaluate = createHandEvaluator(hand, indicator, joker);
+  const fullMask = (1 << hand.length) - 1;
   for (let index = 0; index < hand.length; index++) {
-    const remaining = hand.filter((_, candidate) => candidate !== index);
-    const strength = botHandStrength(remaining, indicator, joker);
+    const strength = evaluate(fullMask & ~(1 << index));
     const tieBreak = -botTileValue(hand[index], hand, joker);
     if (strength > bestStrength || (strength === bestStrength && tieBreak > bestTieBreak)) {
       bestStrength = strength;
