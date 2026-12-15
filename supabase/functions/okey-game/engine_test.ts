@@ -192,3 +192,17 @@ Deno.test("Hard bot consults visible discard memory when breaking ties", () => {
   const index = chooseBotDiscardIndex(hand, joker, indicator, seen, "hard");
   if (hand[index]?.id !== "b12") throw new Error("Hard bot should preserve the strongest set");
 });
+
+
+Deno.test("Hard bot avoids feeding a face already picked up by an opponent", () => {
+  const joker = { color: "black", number: 13 };
+  const hand: Tile[] = [
+    { id: "r5a", color: "red", number: 5, kind: "normal" },
+    { id: "r5b", color: "red", number: 5, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const tile: Tile = { id: "r5c", color: "red", number: 5, kind: "normal" };
+  const safeValue = botTileValue(tile, hand, joker);
+  const riskyValue = botTileValue(tile, hand, joker, [], ["red:5"]);
+  if (riskyValue <= safeValue) throw new Error("Known opponent pickup should increase discard risk");
+});
