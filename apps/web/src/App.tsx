@@ -77,6 +77,18 @@ function moveOkeyMeldRelative(ids: string[], meldTileIds: string[], direction: -
   return next;
 }
 
+function moveOkeyTileInMelds(melds: OkeyMeld[], movingId: string, targetId: string, after: boolean): OkeyMeld[] {
+  const targetMeld = melds.find(meld => meld.tileIds.includes(targetId));
+  return melds.map(meld => {
+    const tileIds = meld.tileIds.filter(id => id !== movingId);
+    if (targetMeld?.id === meld.id) {
+      const targetIndex = tileIds.indexOf(targetId);
+      tileIds.splice(targetIndex + (after ? 1 : 0), 0, movingId);
+    }
+    return { ...meld, tileIds };
+  }).filter(meld => meld.tileIds.length > 0);
+}
+
 function isOkeyMeldValid(tiles: OkeyTile[], type: OkeyMeldType, joker: { color: string; number: number }): boolean {
   if (type === "pair" && tiles.length !== 2) return false;
   if (type === "run" && (tiles.length < 3 || tiles.length > 13)) return false;
@@ -882,13 +894,7 @@ export default function App() {
                       const rect = tileHit?.getBoundingClientRect();
                       const insertAfter = rect ? event.clientX > rect.left + rect.width / 2 : false;
                       setOkeyHandOrder(moveOkeyTileRelative(baseOrder, draggingOkeyTileId, targetId, insertAfter));
-                      const targetMeld = okeyMelds.find(meld => meld.tileIds.includes(targetId));
-                      setOkeyMelds(current => current.map(meld => ({
-                        ...meld,
-                        tileIds: targetMeld?.id === meld.id
-                          ? [...meld.tileIds.filter(id => id !== draggingOkeyTileId), draggingOkeyTileId]
-                          : meld.tileIds.filter(id => id !== draggingOkeyTileId),
-                      })).filter(meld => meld.tileIds.length > 0));
+                      setOkeyMelds(current => moveOkeyTileInMelds(current, draggingOkeyTileId, targetId, insertAfter));
                       setSelectedOkeyTileId(draggingOkeyTileId);
                     } else if (targetMeldId) {
                       const targetMeld = okeyMelds.find(meld => meld.id === targetMeldId);
