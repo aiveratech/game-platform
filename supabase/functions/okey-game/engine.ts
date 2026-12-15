@@ -40,9 +40,13 @@ function choose<T>(items: T[], count: number, start = 0, picked: T[] = [], out: 
   return out;
 }
 
-function isValidGroup(group: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
-  const wild = group.filter((tile) => tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number).length;
-  const fixed: Face[] = group.filter((tile) => !(tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number))
+function isValidGroup(group: Tile[], joker: { color: string; number: number }): boolean {
+  // Only the actual okey tile (the face after the indicator) is wild.
+  // A fake okey represents that face; it is not a wildcard.
+  const isWild = (tile: Tile) =>
+    tile.kind === "normal" && tile.color === joker.color && tile.number === joker.number;
+  const wild = group.filter(isWild).length;
+  const fixed: Face[] = group.filter((tile) => !isWild(tile))
     .map((tile) => tile.kind === "fake" ? joker : { color: tile.color, number: tile.number });
   const size = group.length;
 
@@ -71,11 +75,11 @@ function isValidGroup(group: Tile[], indicator: Tile, joker: { color: string; nu
   return runPossible;
 }
 
-function canWinPairs(hand: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
+function canWinPairs(hand: Tile[], joker: { color: string; number: number }): boolean {
   const counts = new Map<string, number>();
   let wildCount = 0;
   for (const tile of hand) {
-    if (tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number) {
+    if (tile.kind === "normal" && tile.color === joker.color && tile.number === joker.number) {
       wildCount++;
       continue;
     }
@@ -87,9 +91,9 @@ function canWinPairs(hand: Tile[], indicator: Tile, joker: { color: string; numb
   return oddGroups <= wildCount && (wildCount - oddGroups) % 2 === 0;
 }
 
-export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; number: number }): boolean {
+export function canWin(hand: Tile[], _indicator: Tile, joker: { color: string; number: number }): boolean {
   if (hand.length !== 14) return false;
-  if (canWinPairs(hand, indicator, joker)) return true;
+  if (canWinPairs(hand, joker)) return true;
   const memo = new Map<number, boolean>();
   const fullMask = (1 << hand.length) - 1;
   const solve = (mask: number): boolean => {
@@ -105,7 +109,7 @@ export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; nu
       for (const rest of choose(remaining, size - 1)) {
         const indices = [first, ...rest];
         const group = indices.map((index) => hand[index]);
-        if (!isValidGroup(group, indicator, joker)) continue;
+        if (!isValidGroup(group, joker)) continue;
         const nextMask = indices.reduce((value, index) => value & ~(1 << index), mask);
         if (solve(nextMask)) { memo.set(mask, true); return true; }
       }
@@ -119,12 +123,12 @@ export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; nu
 /** Builds a memoized whole-hand evaluator shared across candidate discards. */
 function createHandEvaluator(
   hand: Tile[],
-  indicator: Tile,
+  _indicator: Tile,
   joker: { color: string; number: number },
 ): (mask: number) => number {
   const memo = new Map<number, number>();
   const isWild = (tile: Tile) =>
-    tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number;
+    tile.kind === "normal" && tile.color === joker.color && tile.number === joker.number;
   const faceKey = (tile: Tile) => {
     const face = tile.kind === "fake" ? joker : tile;
     return `${face.color}:${face.number}`;
@@ -150,7 +154,7 @@ function createHandEvaluator(
       if (size - 1 > remaining.length) continue;
       for (const rest of choose(remaining, size - 1)) {
         const indices = [first, ...rest];
-        if (!isValidGroup(indices.map((index) => hand[index]), indicator, joker)) continue;
+        if (!isValidGroup(indices.map((index) => hand[index]), joker)) continue;
         const nextMask = indices.reduce((value, index) => value & ~(1 << index), mask);
         best = Math.max(best, size * 100 + solve(nextMask));
       }
