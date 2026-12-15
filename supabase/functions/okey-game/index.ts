@@ -128,7 +128,12 @@ Deno.serve(async (req: Request) => {
             : -1;
           const takeDiscard = Boolean(discardCandidate && tileValue(discardCandidate, botHand) > weakestCurrent);
           const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
-          if (!drawn) break;
+          if (!drawn) {
+            // The wall is exhausted: end the hand instead of leaving the turn stuck on a bot.
+            state.phase = "finished";
+            state.winnerId = null;
+            break;
+          }
           botHand.push(drawn);
           const discardIndex = botHand.reduce((worst, tile, index, all) =>
             tileValue(tile, all) < tileValue(all[worst], all) ? index : worst, 0);
