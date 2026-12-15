@@ -162,5 +162,5 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
   .okey-manual-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .okey-manual-controls button,.okey-sort-controls button,.okey-discard-selected{min-height:48px;font-size:13px}
   .okey-tile{flex:0 0 54px;min-width:54px;min-height:78px;touch-action:manipulation}
-  .okey-tiles{justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x}
+  .okey-tiles{display:flex;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x}
 }
