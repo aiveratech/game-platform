@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
         const now = Date.now();
         const nextActionAt = Number((state as any).botNextActionAt ?? 0);
         if (!nextActionAt) {
-          (state as any).botNextActionAt = now + 1800;
+          (state as any).botNextActionAt = now + 5000;
           advanced = true;
         } else if (now >= nextActionAt) {
           const hand: Tile[] = state.hands[bot.userId] ?? [];
@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
             } else {
               state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
               state.turnNumber += 1;
-              (state as any).botNextActionAt = now + 1800 + Math.floor(Math.random() * 1201);
+              (state as any).botNextActionAt = now + 5000 + Math.floor(Math.random() * 3001);
             }
           }
           advanced = true;
