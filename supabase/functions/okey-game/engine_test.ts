@@ -1,4 +1,4 @@
-import { botShouldTakeDiscard, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
+import { botHandStrength, botShouldTakeDiscard, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
 
 Deno.test("Okey deck contains 106 uniquely identified tiles", () => {
   const deck = createDeck();
@@ -97,4 +97,47 @@ Deno.test("Bot takes a discard that connects to its hand", () => {
   ];
   const top: Tile = { id: "r7", color: "red", number: 7, kind: "normal" };
   if (!botShouldTakeDiscard(hand, top, joker)) throw new Error("Bot should take a useful connected discard");
+});
+
+
+Deno.test("Bot evaluates complete melds before choosing a discard", () => {
+  const indicator: Tile = { id: "ind", color: "yellow", number: 13, kind: "normal" };
+  const joker = { color: "yellow", number: 1 };
+  const hand: Tile[] = [
+    { id: "r4", color: "red", number: 4, kind: "normal" },
+    { id: "r5", color: "red", number: 5, kind: "normal" },
+    { id: "r6", color: "red", number: 6, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const index = chooseBotDiscardIndex(hand, joker, indicator);
+  if (hand[index]?.id !== "b12") throw new Error("Whole-hand evaluator should preserve the completed run");
+  if (botHandStrength(hand.filter((tile) => tile.id !== "b12"), indicator, joker) < 300) {
+    throw new Error("A complete three-tile run should receive meld value");
+  }
+});
+
+Deno.test("Bot prefers preserving a pair over an isolated single tile", () => {
+  const indicator: Tile = { id: "ind", color: "yellow", number: 13, kind: "normal" };
+  const joker = { color: "yellow", number: 1 };
+  const hand: Tile[] = [
+    { id: "r5a", color: "red", number: 5, kind: "normal" },
+    { id: "r5b", color: "red", number: 5, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const index = chooseBotDiscardIndex(hand, joker, indicator);
+  if (hand[index]?.id !== "b12") throw new Error("Bot should retain the matching pair");
+});
+
+Deno.test("Bot rejects a discard that does not improve its best hand", () => {
+  const indicator: Tile = { id: "ind", color: "yellow", number: 13, kind: "normal" };
+  const joker = { color: "yellow", number: 1 };
+  const hand: Tile[] = [
+    { id: "r5", color: "red", number: 5, kind: "normal" },
+    { id: "r6", color: "red", number: 6, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const useless: Tile = { id: "y3", color: "yellow", number: 3, kind: "normal" };
+  if (botShouldTakeDiscard(hand, useless, joker, indicator)) {
+    throw new Error("Bot should not take a discard that leaves the best hand unchanged");
+  }
 });
