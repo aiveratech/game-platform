@@ -105,3 +105,25 @@
   .okey-discard-pile{display:flex;flex-wrap:wrap;justify-content:center;min-width:0;width:100%;border-top:1px solid #ffffff17;padding-top:8px}
   .okey-discard-pile>small{font-size:8px}
 }
+
+
+/* Okey hand controls: explicit selection, sorting and stable touch targets */
+.okey-hand-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+.okey-sort-controls{display:flex;gap:6px;flex-wrap:wrap}
+.okey-sort-controls button,.okey-discard-selected{min-height:40px;padding:9px 12px;border:1px solid #365b80;border-radius:10px;background:#102b49;color:#cfe2fb;font-size:11px;font-weight:800;touch-action:manipulation}
+.okey-sort-controls button.active{border-color:#55aaff;background:#164a79;color:#fff}
+.okey-discard-selected{border-color:#2389e8;background:linear-gradient(110deg,#1479dd,#269bf5);color:white}
+.okey-discard-selected:disabled{opacity:.4}
+.okey-tile.is-selected{transform:translateY(-9px);outline:3px solid #4ba8ff;box-shadow:0 10px 0 #8ca9bf,0 0 0 5px #3d9fff33}
+.okey-tiles{overscroll-behavior-x:contain;touch-action:pan-x;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.okey-tile{flex:0 0 48px;min-width:48px;min-height:68px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.okey-action-row button{touch-action:manipulation;min-height:52px}
+.okey-table-section{overscroll-behavior:contain}
+@media(max-width:620px){
+ .okey-hand-tools{align-items:stretch;flex-direction:column}
+ .okey-sort-controls{display:grid;grid-template-columns:1fr 1fr}
+ .okey-sort-controls button,.okey-discard-selected{width:100%;min-height:44px}
+ .okey-tiles{justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;padding:12px 5px 18px;scroll-snap-type:x proximity}
+ .okey-tile{flex:0 0 54px;min-width:54px;height:78px;scroll-snap-align:center}
+ .okey-action-row{position:relative;z-index:3}
+}
