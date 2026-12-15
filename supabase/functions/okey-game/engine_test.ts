@@ -206,3 +206,15 @@ Deno.test("Hard bot avoids feeding a face already picked up by an opponent", () 
   const riskyValue = botTileValue(tile, hand, joker, [], ["red:5"]);
   if (riskyValue <= safeValue) throw new Error("Known opponent pickup should increase discard risk");
 });
+
+
+Deno.test("Opponent pickup memory covers plausible run and set connections", () => {
+  const picked: Tile = { id: "r7", color: "red", number: 7, kind: "normal" };
+  const faces = opponentThreatFaces([picked]);
+  for (const face of ["red:5", "red:6", "red:7", "red:8", "red:9", "blue:7", "black:7", "yellow:7"]) {
+    if (!faces.includes(face)) throw new Error(`Expected opponent threat face ${face}`);
+  }
+  if (faces.includes("red:13") || faces.includes("red:0")) {
+    throw new Error("Run threat expansion must not wrap around the tile range");
+  }
+});
