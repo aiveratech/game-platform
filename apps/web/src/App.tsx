@@ -852,6 +852,9 @@ export default function App() {
               </div>
               {okeyMelds.length > 0 && <div className="okey-meld-list">{okeyMelds.map(meld => <div className={`okey-meld-group ${dragOverOkeyMeldId === meld.id ? "is-drop-target" : ""}`} key={meld.id} data-okey-meld-id={meld.id}><strong>{meld.type === "pair" ? "ÇİFT" : meld.type === "run" ? "SERİ" : "PER"}</strong><span>{meld.tileIds.map(id => { const tile = okeyView.hand.find(t => t.id === id); return tile ? `${tile.kind === "fake" ? "★" : tile.number} ${tile.kind === "fake" ? "JOKER" : tileColorLabels[tile.color] ?? tile.color}` : ""; }).filter(Boolean).join(" · ")}</span><button type="button" onClick={() => setOkeyMelds(current => current.filter(item => item.id !== meld.id))}>×</button></div>)}</div>}
               <div className="okey-tiles">{(() => { const sorted = sortOkeyHand(okeyView.hand, okeyHandSort); const ids = reconcileOkeyHandOrder(okeyView.hand, okeyHandSort, okeyHandOrder); const byId = new Map(sorted.map(tile => [tile.id, tile])); const handTiles = ids.map(id => byId.get(id)!).filter(Boolean); const emittedMelds = new Set<string>(); const emittedTiles = new Set<string>(); const rackTiles: typeof handTiles = []; for (const tile of handTiles) { const meld = okeyMelds.find(item => item.tileIds.includes(tile.id)); if (!meld) { rackTiles.push(tile); continue; } if (emittedMelds.has(meld.id)) continue; emittedMelds.add(meld.id); for (const id of meld.tileIds) { const member = byId.get(id); if (member && !emittedTiles.has(id)) { rackTiles.push(member); emittedTiles.add(id); } } } return rackTiles; })().map((tile) => <button type="button" key={tile.id} disabled={okeyBusy} aria-pressed={selectedOkeyTileId === tile.id} className={`okey-tile tile-${tile.color} ${selectedOkeyTileIds.includes(tile.id) || selectedOkeyTileId === tile.id ? "is-selected" : ""} ${dragOverOkeyTileId === tile.id && draggingOkeyTileId !== tile.id ? "is-drop-target" : ""} ${draggingOkeyTileId === tile.id ? "is-dragging" : ""} ${okeyMelds.some(meld => meld.tileIds.includes(tile.id)) ? "is-melded" : ""} ${okeyMelds.some(meld => meld.tileIds[0] === tile.id) ? "is-meld-start" : ""}`} onClick={() => { if (suppressOkeyClickRef.current) { suppressOkeyClickRef.current = false; return; } setSelectedOkeyTileId(tile.id); setSelectedOkeyTileIds(current => current.includes(tile.id) ? current.filter(id => id !== tile.id) : [...current, tile.id]); }} data-okey-tile-id={tile.id} onPointerDown={(event) => { suppressOkeyClickRef.current = false; okeyDragOriginRef.current = { x: event.clientX, y: event.clientY }; setOkeyDragOffset({ x: 0, y: 0 }); setDraggingOkeyTileId(tile.id); setDragOverOkeyTileId(null); setDragOverOkeyMeldId(null); event.currentTarget.setPointerCapture?.(event.pointerId); }} onPointerMove={(event) => { if (!draggingOkeyTileId) return; const origin = okeyDragOriginRef.current; if (origin) setOkeyDragOffset({ x: event.clientX - origin.x, y: event.clientY - origin.y }); const target = document.elementFromPoint(event.clientX, event.clientY); const tileHit = target?.closest<HTMLElement>("[data-okey-tile-id]"); const meldHit = target?.closest<HTMLElement>("[data-okey-meld-id]"); setDragOverOkeyTileId(tileHit?.dataset.okeyTileId ?? null); setDragOverOkeyMeldId(meldHit?.dataset.okeyMeldId ?? null); }} onPointerUp={(event) => {
+                  const dragOrigin = okeyDragOriginRef.current;
+                  const didMove = !!dragOrigin && Math.hypot(event.clientX - dragOrigin.x, event.clientY - dragOrigin.y) > 6;
+                  if (didMove) suppressOkeyClickRef.current = true;
                   if (draggingOkeyTileId) {
                     const target = document.elementFromPoint(event.clientX, event.clientY);
                     const meldHit = target?.closest<HTMLElement>("[data-okey-meld-id]");
@@ -887,6 +890,14 @@ export default function App() {
                         })).filter(meld => meld.tileIds.length > 0));
                         setSelectedOkeyTileId(draggingOkeyTileId);
                       }
+                    } else if (target?.closest(".okey-tiles")) {
+                      const lastTileId = baseOrder.filter(id => id !== draggingOkeyTileId).at(-1);
+                      if (lastTileId) setOkeyHandOrder(moveOkeyTileRelative(baseOrder, draggingOkeyTileId, lastTileId, true));
+                      setOkeyMelds(current => current.map(meld => ({
+                        ...meld,
+                        tileIds: meld.tileIds.filter(id => id !== draggingOkeyTileId),
+                      })).filter(meld => meld.tileIds.length > 0));
+                      setSelectedOkeyTileId(draggingOkeyTileId);
                     }
                   }
                   setDraggingOkeyTileId(null);
