@@ -725,7 +725,7 @@ export default function App() {
               <span>EL #{okeyView.turnNumber}</span><span>{okeyView.wallCount} taş destede</span>
             </div>
             <div className="okey-board">
-              {okeyView.players.map((p) => <div className={`okey-player okey-player-${p.seat} ${p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}>
+              {okeyView.players.map((p) => <div className={`okey-player okey-player-${p.seat} ${okeyView.phase !== "finished" && p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}>
                 <div className="okey-avatar">{p.username.slice(0,1).toLocaleUpperCase("tr-TR")}</div>
                 <div className="okey-player-copy"><strong>{p.username}</strong><small>{(p as any).isBot ? "YAPAY ZEKÂ" : p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
                 <span className="okey-player-count">{p.tileCount}</span>
@@ -739,7 +739,7 @@ export default function App() {
                 <div className="okey-discard-pile"><span>SON ATILAN</span><strong className={okeyView.discardTop ? `tile-${okeyView.discardTop.color}` : ""}>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "★" : okeyView.discardTop.number) : "—"}</strong><small>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : tileColorLabels[okeyView.discardTop.color] ?? "") : "Taş bekleniyor"}</small></div>
               </div>
             </div>
-            <div className="okey-turn-banner">{okeyView.isMyTurn ? <><span className="okey-turn-pulse" /> SIRA SENDE <small>{okeyView.needsDiscard ? "Bir taş seçerek at." : "Desteden veya yerden taş çek."}</small></> : <> <span className="okey-turn-pulse is-muted" /> {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "Oyuncu"} oynuyor <small>Hamle sırası bekleniyor</small></>}</div>
+            <div className={`okey-turn-banner ${okeyView.phase === "finished" ? "is-finished" : ""}`}>{okeyView.phase === "finished" ? <><span className="okey-turn-pulse is-muted" /> EL TAMAMLANDI <small>{okeyView.winnerId ? `${okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"} kazandı.` : "Deste tükendi. El berabere bitti."}</small></> : okeyView.isMyTurn ? <><span className="okey-turn-pulse" /> SIRA SENDE <small>{okeyView.needsDiscard ? "Bir taş seçerek at." : "Desteden veya yerden taş çek."}</small></> : <> <span className="okey-turn-pulse is-muted" /> {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "Oyuncu"} oynuyor <small>Hamle sırası bekleniyor</small></>}</div>
             <div className="okey-action-row">
               <button className="okey-primary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button>
               <button className="okey-secondary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taşı al</button>
