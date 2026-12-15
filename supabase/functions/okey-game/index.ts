@@ -114,16 +114,24 @@ Deno.serve(async (req: Request) => {
           const bot: any = state.players.find((p: any) => p.seat === state.currentSeat);
           if (!bot?.isBot) break;
           const botHand: Tile[] = state.hands[bot.userId] ?? [];
-          const drawn = state.wall.pop();
+          const tileValue = (tile: Tile, hand: Tile[]) => {
+            if (tile.kind === "fake" || (tile.color === state!.joker.color && tile.number === state!.joker.number)) return 100;
+            const others = hand.filter((other) => other.id !== tile.id);
+            const duplicate = others.some((other) => other.kind === "normal" && tile.kind === "normal" && other.color === tile.color && other.number === tile.number);
+            const neighbors = others.filter((other) => other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
+            const sameNumber = others.filter((other) => other.kind === "normal" && other.number === tile.number && other.color !== tile.color).length;
+            return (duplicate ? 5 : 0) + neighbors * 3 + sameNumber * 2;
+          };
+          const discardCandidate = state.discard.at(-1);
+          const weakestCurrent = botHand.length
+            ? Math.min(...botHand.map((tile) => tileValue(tile, botHand)))
+            : -1;
+          const takeDiscard = Boolean(discardCandidate && tileValue(discardCandidate, botHand) > weakestCurrent);
+          const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
           if (!drawn) break;
           botHand.push(drawn);
-          const score = (tile: Tile) => {
-            if (tile.kind === "fake" || (tile.color === state!.joker.color && tile.number === state!.joker.number)) return 100;
-            const neighbors = botHand.filter((other) => other.id !== tile.id && other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
-            const sameNumber = botHand.filter((other) => other.id !== tile.id && other.number === tile.number && other.color !== tile.color).length;
-            return neighbors * 3 + sameNumber * 2;
-          };
-          const discardIndex = botHand.reduce((worst, tile, index, all) => score(tile) < score(all[worst]) ? index : worst, 0);
+          const discardIndex = botHand.reduce((worst, tile, index, all) =>
+            tileValue(tile, all) < tileValue(all[worst], all) ? index : worst, 0);
           const [botDiscard] = botHand.splice(discardIndex, 1);
           state.discard.push(botDiscard);
           if (canWin(botHand, state.indicator, state.joker)) {
