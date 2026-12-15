@@ -86,23 +86,40 @@ Deno.test("Indicator tiles are not wild in seven-pairs evaluation", async () => 
   if (canWin(hand, indicator, joker)) throw new Error("Indicator tiles must not act as wild jokers");
 });
 
-Deno.test("Fake okey represents the current okey face in seven-pairs evaluation", async () => {
+Deno.test("Fake okey tiles represent the current okey face but are not wild", async () => {
   const { canWin } = await import("./engine.ts");
   const indicator: Tile = { id: "indicator", color: "blue", number: 5, kind: "normal" };
   const joker = { color: "blue", number: 6 };
-  const hand: Tile[] = [];
+  const validHand: Tile[] = [];
   for (const number of [1, 3, 5, 7, 9, 11]) {
-    hand.push(
+    validHand.push(
       { id: `red-a-${number}`, color: "red", number, kind: "normal" },
       { id: `red-b-${number}`, color: "red", number, kind: "normal" },
     );
   }
-  hand.push(
-    { id: "fake", color: "special", number: 0, kind: "fake" },
-    { id: "joker-face", color: "blue", number: 6, kind: "normal" },
+  validHand.push(
+    { id: "fake-a", color: "special", number: 0, kind: "fake" },
+    { id: "fake-b", color: "special", number: 0, kind: "fake" },
   );
-  if (!canWin(hand, indicator, joker)) {
-    throw new Error("Fake okey must pair with the tile face it represents");
+  if (!canWin(validHand, indicator, joker)) {
+    throw new Error("Two fake okey tiles should form a pair of the represented face");
+  }
+
+  const invalidHand: Tile[] = [];
+  for (const number of [1, 3, 5, 7, 9]) {
+    invalidHand.push(
+      { id: `pair-a-${number}`, color: "red", number, kind: "normal" },
+      { id: `pair-b-${number}`, color: "red", number, kind: "normal" },
+    );
+  }
+  invalidHand.push(
+    { id: "fake-a", color: "special", number: 0, kind: "fake" },
+    { id: "fake-b", color: "special", number: 0, kind: "fake" },
+    { id: "single-yellow", color: "yellow", number: 12, kind: "normal" },
+    { id: "single-black", color: "black", number: 11, kind: "normal" },
+  );
+  if (canWin(invalidHand, indicator, joker)) {
+    throw new Error("Fake okey tiles must not substitute for arbitrary singleton faces");
   }
 });
 
