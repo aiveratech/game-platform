@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { botShouldTakeDiscard, canWin, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
+import { botShouldTakeDiscard, canWin, chooseBotDiscardIndex, createDeck, getJoker, type BotDifficulty, type Tile } from "./engine.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -64,7 +64,18 @@ Deno.serve(async (req: Request) => {
     if (action === "start") {
       if (session.status !== "waiting" || state) return json({ error: "Game has already started" }, 409);
       if (players[0].userId !== userId) return json({ error: "Only the table owner may start the game" }, 403);
-      const tablePlayers = [players[0], ...["Mavi Bot", "Usta Bot", "Zeki Bot"].map((username, index) => ({ userId: `bot-${sessionId}-${index + 2}`, seat: index + 2, username, isBot: true }))];
+      const botRoster: { username: string; difficulty: BotDifficulty }[] = [
+        { username: "Mavi Bot", difficulty: "easy" },
+        { username: "Zeki Bot", difficulty: "normal" },
+        { username: "Usta Bot", difficulty: "hard" },
+      ];
+      const tablePlayers = [players[0], ...botRoster.map((bot, index) => ({
+        userId: `bot-${sessionId}-${index + 2}`,
+        seat: index + 2,
+        username: bot.username,
+        isBot: true,
+        difficulty: bot.difficulty,
+      }))];
       const deck = createDeck();
       const indicatorIndex = deck.findIndex((t) => t.kind === "normal");
       const indicator = deck.splice(indicatorIndex, 1)[0];
@@ -97,14 +108,15 @@ Deno.serve(async (req: Request) => {
           const hand: Tile[] = state.hands[bot.userId] ?? [];
           const top = state.discard.at(-1);
           const seenDiscards: Tile[] = (state as any).discardHistory ?? [];
-          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator, seenDiscards);
+          const difficulty: BotDifficulty = bot.difficulty ?? "normal";
+          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator, seenDiscards, difficulty);
           const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
           if (!drawn) {
             state.phase = "finished";
             state.winnerId = null;
           } else {
             hand.push(drawn);
-            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards);
+            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards, difficulty);
             const [discarded] = hand.splice(discardIndex, 1);
             state.discard.push(discarded);
             (state as any).discardHistory = [...seenDiscards, discarded];
