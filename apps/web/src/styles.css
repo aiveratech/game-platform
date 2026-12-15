@@ -168,3 +168,15 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 /* Direct touch drag on Okey tiles; scrolling remains available in the rack gutter. */
 .okey-tile{touch-action:none;cursor:grab}
 .okey-tile:active{cursor:grabbing}
+
+
+/* Okey meld-building controls and visible rack groups */
+.okey-meld-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 10px}
+.okey-meld-controls span{font-size:11px;color:#9db6d0;font-weight:800;margin-right:4px}
+.okey-meld-controls button{min-height:38px;padding:8px 12px;border:1px solid #3c6b91;border-radius:9px;background:#123858;color:#e4f3ff;font-size:12px;font-weight:800}
+.okey-meld-controls button:disabled{opacity:.35;cursor:not-allowed}
+.okey-meld-list{display:flex;gap:8px;overflow-x:auto;padding:3px 1px 10px;margin-bottom:5px}
+.okey-meld-group{display:flex;align-items:center;gap:9px;flex:0 0 auto;padding:8px 10px;border:1px solid #3d7891;border-radius:10px;background:#0c3040;color:#e4f4ff;font-size:11px}
+.okey-meld-group strong{color:#79c8ee;font-size:9px;letter-spacing:.08em}
+.okey-meld-group button{border:0;background:transparent;color:#ffb5b5;font-size:18px}
+@media(pointer:coarse){.okey-meld-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.okey-meld-controls span{grid-column:1/-1}.okey-meld-controls button{min-height:44px}}
