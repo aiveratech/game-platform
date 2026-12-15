@@ -727,7 +727,7 @@ export default function App() {
                   <div className={`okey-mini-tile tile-${okeyView.indicator.color}`}><strong>{okeyView.indicator.number}</strong><small>{tileColorLabels[okeyView.indicator.color] ?? ""}</small></div>
                   <div className={`okey-mini-tile tile-${okeyView.joker.color}`}><strong>{okeyView.joker.number}</strong><small>OKEY</small></div>
                 </div>
-                <div className="okey-discard-pile"><span>SON ATILAN</span><strong className={okeyView.discardTop ? `tile-${okeyView.discardTop.color}` : ""}>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "★" : okeyView.discardTop.number) : "—"}</strong><small>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : okeyView.discardTop.color) : "Taş bekleniyor"}</small></div>
+                <div className="okey-discard-pile"><span>SON ATILAN</span><strong className={okeyView.discardTop ? `tile-${okeyView.discardTop.color}` : ""}>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "★" : okeyView.discardTop.number) : "—"}</strong><small>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : tileColorLabels[okeyView.discardTop.color] ?? "") : "Taş bekleniyor"}</small></div>
               </div>
             </div>
             <div className="okey-turn-banner">{okeyView.isMyTurn ? <><span className="okey-turn-pulse" /> SIRA SENDE <small>{okeyView.needsDiscard ? "Bir taş seçerek at." : "Desteden veya yerden taş çek."}</small></> : <> <span className="okey-turn-pulse is-muted" /> {okeyView.players.find((p) => p.seat === okeyView.currentSeat)?.username ?? "Oyuncu"} oynuyor <small>Hamle sırası bekleniyor</small></>}</div>
