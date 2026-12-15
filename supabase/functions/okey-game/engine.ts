@@ -114,3 +114,27 @@ export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; nu
   };
   return solve(fullMask);
 }
+
+/** Estimates how useful a tile is to retain in a bot hand. Higher is better. */
+export function botTileValue(tile: Tile, hand: Tile[], joker: { color: string; number: number }): number {
+  if (tile.kind === "fake" || (tile.color === joker.color && tile.number === joker.number)) return 100;
+  const others = hand.filter((other) => other.id !== tile.id);
+  const duplicate = others.some((other) => other.kind === "normal" && tile.kind === "normal" && other.color === tile.color && other.number === tile.number);
+  const neighbors = others.filter((other) => other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
+  const sameNumber = others.filter((other) => other.kind === "normal" && other.number === tile.number && other.color !== tile.color).length;
+  return (duplicate ? 5 : 0) + neighbors * 3 + sameNumber * 2;
+}
+
+/** Pick the least useful tile to discard from a hand. */
+export function chooseBotDiscardIndex(hand: Tile[], joker: { color: string; number: number }): number {
+  if (!hand.length) return -1;
+  return hand.reduce((worst, tile, index, all) =>
+    botTileValue(tile, all, joker) < botTileValue(all[worst], all, joker) ? index : worst, 0);
+}
+
+/** Take the top discard only when it improves on the bot's weakest tile. */
+export function botShouldTakeDiscard(hand: Tile[], top: Tile | undefined, joker: { color: string; number: number }): boolean {
+  if (!top || !hand.length) return false;
+  const weakest = Math.min(...hand.map((tile) => botTileValue(tile, hand, joker)));
+  return botTileValue(top, hand, joker) > weakest;
+}
