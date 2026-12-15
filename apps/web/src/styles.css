@@ -164,3 +164,7 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
   .okey-tile{flex:0 0 54px;min-width:54px;min-height:78px;touch-action:manipulation}
   .okey-tiles{display:flex;flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;touch-action:pan-x}
 }
+
+/* Direct touch drag on Okey tiles; scrolling remains available in the rack gutter. */
+.okey-tile{touch-action:none;cursor:grab}
+.okey-tile:active{cursor:grabbing}
