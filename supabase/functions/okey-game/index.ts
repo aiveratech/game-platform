@@ -85,7 +85,7 @@ Deno.serve(async (req: Request) => {
       // Dealer is seat 1 and receives 15; the other three receive 14.
       for (let round = 0; round < 14; round++) for (const p of tablePlayers) hands[p.userId].push(deck.pop()!);
       hands[tablePlayers[0].userId].push(deck.pop()!);
-      state = { phase: "playing", players: tablePlayers, hands, wall: deck, discard: [], discardHistory: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
+      state = { phase: "playing", players: tablePlayers, hands, wall: deck, discard: [], discardHistory: [], opponentPickups: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
       const { error: insertError } = await admin.from("okey_game_states").insert({ session_id: sessionId, state, version: 1 });
       if (insertError) return json({ error: "Could not initialize game state" }, 500);
       const { error: updateError } = await admin.from("game_sessions").update({ status: "active", started_at: state.startedAt, state_version: 1 }).eq("id", sessionId).eq("status", "waiting");
@@ -111,13 +111,23 @@ Deno.serve(async (req: Request) => {
           const difficulty: BotDifficulty = bot.difficulty ?? "normal";
           const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator, seenDiscards, difficulty);
           const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
+          if (takeDiscard && drawn) {
+            (state as any).opponentPickups = [...((state as any).opponentPickups ?? []), { seat: bot.seat, tile: drawn }];
+          }
           if (!drawn) {
             state.phase = "finished";
             state.winnerId = null;
           } else {
             hand.push(drawn);
-            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards, difficulty);
+            const pickupFaces = ((state as any).opponentPickups ?? [])
+              .filter((pickup: any) => pickup.seat !== bot.seat)
+              .map((pickup: any) => pickup.tile)
+              .filter((tile: Tile) => tile.kind === "normal")
+              .map((tile: Tile) => `${tile.color}:${tile.number}`);
+            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards, difficulty, pickupFaces);
             const [discarded] = hand.splice(discardIndex, 1);
+            (state as any).opponentPickups = ((state as any).opponentPickups ?? [])
+              .filter((pickup: any) => pickup.tile.id !== discarded.id);
             state.discard.push(discarded);
             (state as any).discardHistory = [...seenDiscards, discarded];
             if (canWin(hand, state.indicator, state.joker)) {
@@ -154,6 +164,9 @@ Deno.serve(async (req: Request) => {
       const tile = source === "discard" ? state.discard.pop() : state.wall.pop();
       if (!tile) return json({ error: source === "discard" ? "Discard pile is empty" : "Tile wall is empty" }, 409);
       state.hands[userId].push(tile);
+      if (source === "discard") {
+        (state as any).opponentPickups = [...((state as any).opponentPickups ?? []), { seat: current.seat, tile }];
+      }
       state.needsDiscard = true;
     } else if (action === "discard") {
       if (!state.needsDiscard) return json({ error: "Draw a tile before discarding" }, 409);
@@ -161,6 +174,8 @@ Deno.serve(async (req: Request) => {
       const index = state.hands[userId].findIndex((tile) => tile.id === tileId);
       if (index < 0) return json({ error: "Tile does not belong to your hand" }, 400);
       const [tile] = state.hands[userId].splice(index, 1);
+      (state as any).opponentPickups = ((state as any).opponentPickups ?? [])
+        .filter((pickup: any) => pickup.tile.id !== tile.id);
       state.discard.push(tile);
       (state as any).discardHistory = [...((state as any).discardHistory ?? []), tile];
       state.needsDiscard = false;
