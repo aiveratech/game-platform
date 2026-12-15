@@ -1,4 +1,4 @@
-import { createDeck, getJoker } from "./engine.ts";
+import { botShouldTakeDiscard, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
 
 Deno.test("Okey deck contains 106 uniquely identified tiles", () => {
   const deck = createDeck();
@@ -63,4 +63,38 @@ Deno.test("Okey accepts seven pairs as a winning hand", async () => {
     hand.push({ id: `b${number}`, color: "red", number, kind: "normal" as const });
   }
   if (!canWin(hand, indicator, joker)) throw new Error("Seven pairs should be accepted");
+});
+
+Deno.test("Bot discards an isolated tile before a connected sequence", () => {
+  const joker = { color: "black", number: 13 };
+  const hand: Tile[] = [
+    { id: "r4", color: "red", number: 4, kind: "normal" },
+    { id: "r5", color: "red", number: 5, kind: "normal" },
+    { id: "r6", color: "red", number: 6, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const index = chooseBotDiscardIndex(hand, joker);
+  if (hand[index]?.id !== "b12") throw new Error("Bot should keep the connected red run");
+});
+
+Deno.test("Bot protects fake okey and real joker from discard", () => {
+  const joker = { color: "black", number: 8 };
+  const hand: Tile[] = [
+    { id: "fake", color: "special", number: 0, kind: "fake" },
+    { id: "joker", color: "black", number: 8, kind: "normal" },
+    { id: "lonely", color: "blue", number: 1, kind: "normal" },
+  ];
+  const index = chooseBotDiscardIndex(hand, joker);
+  if (hand[index]?.id !== "lonely") throw new Error("Bot must preserve both joker tiles");
+});
+
+Deno.test("Bot takes a discard that connects to its hand", () => {
+  const joker = { color: "black", number: 13 };
+  const hand: Tile[] = [
+    { id: "r5", color: "red", number: 5, kind: "normal" },
+    { id: "r6", color: "red", number: 6, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const top: Tile = { id: "r7", color: "red", number: 7, kind: "normal" };
+  if (!botShouldTakeDiscard(hand, top, joker)) throw new Error("Bot should take a useful connected discard");
 });
