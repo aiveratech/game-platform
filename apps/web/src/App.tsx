@@ -281,7 +281,14 @@ export default function App() {
         void loadMyGameSessions();
       })
       .subscribe();
-    return () => { void client.removeChannel(channel); };
+    // Poll as a fallback: bot turns must progress even if realtime events are missed.
+    const pollId = window.setInterval(() => {
+      void loadOkeyState(activeOkeySession);
+    }, 2500);
+    return () => {
+      window.clearInterval(pollId);
+      void client.removeChannel(channel);
+    };
   }, [session?.user.id, activeOkeySession]);
 
   const searchFriends = async () => {
