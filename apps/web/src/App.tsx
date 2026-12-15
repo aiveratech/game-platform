@@ -727,7 +727,7 @@ export default function App() {
             <div className="okey-board">
               {okeyView.players.map((p) => <div className={`okey-player okey-player-${p.seat} ${okeyView.phase !== "finished" && p.seat === okeyView.currentSeat ? "is-current" : ""}`} key={p.userId}>
                 <div className="okey-avatar">{p.username.slice(0,1).toLocaleUpperCase("tr-TR")}</div>
-                <div className="okey-player-copy"><strong>{p.username}</strong><small>{(p as any).isBot ? "YAPAY ZEKÂ" : p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
+                <div className="okey-player-copy"><strong>{p.username}</strong><small>{(p as any).isBot ? (okeyView.phase !== "finished" && p.seat === okeyView.currentSeat ? "DÜŞÜNÜYOR" : "YAPAY ZEKÂ") : p.seat === okeyView.currentSeat ? "HAMLE SIRASI" : `${p.tileCount} TAŞ`}</small></div>
                 <span className="okey-player-count">{p.tileCount}</span>
               </div>)}
               <div className="okey-board-center">
