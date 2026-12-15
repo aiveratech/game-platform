@@ -1,4 +1,5 @@
 export type Tile = { id: string; color: string; number: number; kind: "normal" | "fake" };
+export type BotDifficulty = "easy" | "normal" | "hard";
 const colors = ["red", "blue", "black", "yellow"] as const;
 
 export function shuffled<T>(items: T[]): T[] {
@@ -207,8 +208,14 @@ export function chooseBotDiscardIndex(
   joker: { color: string; number: number },
   indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
   seenDiscards: Tile[] = [],
+  difficulty: BotDifficulty = "normal",
 ): number {
   if (!hand.length) return -1;
+  if (difficulty === "easy") {
+    return hand.reduce((best, tile, index) =>
+      botTileValue(tile, hand, joker) < botTileValue(hand[best], hand, joker) ? index : best, 0);
+  }
+  const memory = difficulty === "hard" ? seenDiscards : [];
   let bestIndex = 0;
   let bestStrength = Number.NEGATIVE_INFINITY;
   let bestTieBreak = Number.NEGATIVE_INFINITY;
@@ -216,7 +223,7 @@ export function chooseBotDiscardIndex(
   const fullMask = (1 << hand.length) - 1;
   for (let index = 0; index < hand.length; index++) {
     const strength = evaluate(fullMask & ~(1 << index));
-    const tieBreak = -botTileValue(hand[index], hand, joker, seenDiscards);
+    const tieBreak = -botTileValue(hand[index], hand, joker, memory);
     if (strength > bestStrength || (strength === bestStrength && tieBreak > bestTieBreak)) {
       bestStrength = strength;
       bestTieBreak = tieBreak;
@@ -233,11 +240,13 @@ export function botShouldTakeDiscard(
   joker: { color: string; number: number },
   indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
   seenDiscards: Tile[] = [],
+  difficulty: BotDifficulty = "normal",
 ): boolean {
   if (!top || !hand.length) return false;
-  const currentStrength = botHandStrength(hand, indicator, joker);
   const expanded = [...hand, top];
-  const bestIndex = chooseBotDiscardIndex(expanded, joker, indicator, seenDiscards);
+  if (difficulty === "easy") return botTileValue(top, expanded, joker) > 0;
+  const currentStrength = botHandStrength(hand, indicator, joker);
+  const bestIndex = chooseBotDiscardIndex(expanded, joker, indicator, seenDiscards, difficulty);
   const improvedHand = expanded.filter((_, index) => index !== bestIndex);
   return botHandStrength(improvedHand, indicator, joker) > currentStrength;
 }
