@@ -46,16 +46,24 @@ function isOkeyMeldValid(tiles: OkeyTile[], type: OkeyMeldType, joker: { color: 
   if (type === "pair" && tiles.length !== 2) return false;
   if (type === "run" && (tiles.length < 3 || tiles.length > 13)) return false;
   if (type === "set" && (tiles.length < 3 || tiles.length > 4)) return false;
-  const wild = tiles.filter(t => t.kind === "fake" || (t.color === joker.color && t.number === joker.number)).length;
-  const fixed = tiles.filter(t => t.kind === "normal" && !(t.color === joker.color && t.number === joker.number));
-  if (type === "pair") return wild > 0 || (fixed.length === 2 && fixed[0].color === fixed[1].color && fixed[0].number === fixed[1].number);
+  // Only a normal tile matching the current okey face is wild.
+  // A fake okey represents the current okey face and must match it normally.
+  const isWild = (tile: OkeyTile) =>
+    tile.kind === "normal" && tile.color === joker.color && tile.number === joker.number;
+  const wild = tiles.filter(isWild).length;
+  const fixed = tiles.filter(tile => !isWild(tile)).map(tile =>
+    tile.kind === "fake" ? joker : { color: tile.color, number: tile.number },
+  );
+  if (type === "pair") {
+    return wild > 0 || (fixed.length === 2 && fixed[0].color === fixed[1].color && fixed[0].number === fixed[1].number);
+  }
   if (type === "set") {
-    if (fixed.length && fixed.some(t => t.number !== fixed[0].number)) return false;
-    if (new Set(fixed.map(t => t.color)).size !== fixed.length) return false;
+    if (fixed.length && fixed.some(tile => tile.number !== fixed[0].number)) return false;
+    if (new Set(fixed.map(tile => tile.color)).size !== fixed.length) return false;
     return true;
   }
-  if (fixed.length && fixed.some(t => t.color !== fixed[0].color)) return false;
-  const numbers = fixed.map(t => t.number).sort((a,b) => a-b);
+  if (fixed.length && fixed.some(tile => tile.color !== fixed[0].color)) return false;
+  const numbers = fixed.map(tile => tile.number).sort((a,b) => a-b);
   if (new Set(numbers).size !== numbers.length) return false;
   if (numbers.length < 2) return true;
   const span = numbers[numbers.length - 1] - numbers[0] + 1;
