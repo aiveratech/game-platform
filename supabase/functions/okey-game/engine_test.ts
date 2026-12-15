@@ -1,4 +1,4 @@
-import { botHandStrength, botShouldTakeDiscard, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
+import { botHandStrength, botShouldTakeDiscard, botTileValue, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
 
 Deno.test("Okey deck contains 106 uniquely identified tiles", () => {
   const deck = createDeck();
@@ -139,5 +139,24 @@ Deno.test("Bot rejects a discard that does not improve its best hand", () => {
   const useless: Tile = { id: "y3", color: "yellow", number: 3, kind: "normal" };
   if (botShouldTakeDiscard(hand, useless, joker, indicator)) {
     throw new Error("Bot should not take a discard that leaves the best hand unchanged");
+  }
+});
+
+
+Deno.test("Bot reduces run potential when all connecting copies are visible in discards", () => {
+  const joker = { color: "black", number: 13 };
+  const tile: Tile = { id: "r5", color: "red", number: 5, kind: "normal" };
+  const hand: Tile[] = [tile];
+  const visible: Tile[] = [];
+  for (const number of [3, 4, 6, 7]) {
+    visible.push(
+      { id: `seen-${number}-a`, color: "red", number, kind: "normal" },
+      { id: `seen-${number}-b`, color: "red", number, kind: "normal" },
+    );
+  }
+  const withoutMemory = botTileValue(tile, hand, joker);
+  const withMemory = botTileValue(tile, hand, joker, visible);
+  if (withoutMemory <= withMemory) {
+    throw new Error(`Expected visible discards to reduce tile potential, got ${withoutMemory} and ${withMemory}`);
   }
 });
