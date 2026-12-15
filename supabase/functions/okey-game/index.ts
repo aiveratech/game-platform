@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
       // Dealer is seat 1 and receives 15; the other three receive 14.
       for (let round = 0; round < 14; round++) for (const p of tablePlayers) hands[p.userId].push(deck.pop()!);
       hands[tablePlayers[0].userId].push(deck.pop()!);
-      state = { phase: "playing", players: tablePlayers, hands, wall: deck, discard: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
+      state = { phase: "playing", players: tablePlayers, hands, wall: deck, discard: [], discardHistory: [], indicator, joker, currentSeat: 1, needsDiscard: true, turnNumber: 1, startedAt: new Date().toISOString() };
       const { error: insertError } = await admin.from("okey_game_states").insert({ session_id: sessionId, state, version: 1 });
       if (insertError) return json({ error: "Could not initialize game state" }, 500);
       const { error: updateError } = await admin.from("game_sessions").update({ status: "active", started_at: state.startedAt, state_version: 1 }).eq("id", sessionId).eq("status", "waiting");
@@ -96,16 +96,18 @@ Deno.serve(async (req: Request) => {
         } else if (now >= nextActionAt) {
           const hand: Tile[] = state.hands[bot.userId] ?? [];
           const top = state.discard.at(-1);
-          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator);
+          const seenDiscards: Tile[] = (state as any).discardHistory ?? [];
+          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator, seenDiscards);
           const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
           if (!drawn) {
             state.phase = "finished";
             state.winnerId = null;
           } else {
             hand.push(drawn);
-            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator);
+            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards);
             const [discarded] = hand.splice(discardIndex, 1);
             state.discard.push(discarded);
+            (state as any).discardHistory = [...seenDiscards, discarded];
             if (canWin(hand, state.indicator, state.joker)) {
               state.phase = "finished";
               state.winnerId = bot.userId;
@@ -148,6 +150,7 @@ Deno.serve(async (req: Request) => {
       if (index < 0) return json({ error: "Tile does not belong to your hand" }, 400);
       const [tile] = state.hands[userId].splice(index, 1);
       state.discard.push(tile);
+      (state as any).discardHistory = [...((state as any).discardHistory ?? []), tile];
       state.needsDiscard = false;
       if (canWin(state.hands[userId], state.indicator, state.joker)) {
         state.phase = "finished";
