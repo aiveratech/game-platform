@@ -177,6 +177,7 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 .okey-meld-controls button:disabled{opacity:.35;cursor:not-allowed}
 .okey-meld-list{display:flex;gap:8px;overflow-x:auto;padding:3px 1px 10px;margin-bottom:5px}
 .okey-meld-group{display:flex;align-items:center;gap:9px;flex:0 0 auto;padding:8px 10px;border:1px solid #3d7891;border-radius:10px;background:#0c3040;color:#e4f4ff;font-size:11px}
+.okey-meld-group.is-drop-target{border:2px dashed #67c4ff;background:#174b63;box-shadow:0 0 0 3px #3d9fff30;transform:translateY(-3px)}
 .okey-meld-group strong{color:#79c8ee;font-size:9px;letter-spacing:.08em}
 .okey-meld-group button{border:0;background:transparent;color:#ffb5b5;font-size:18px}
 @media(pointer:coarse){.okey-meld-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.okey-meld-controls span{grid-column:1/-1}.okey-meld-controls button{min-height:44px}}
