@@ -176,6 +176,7 @@ export function botTileValue(
   hand: Tile[],
   joker: { color: string; number: number },
   seenDiscards: Tile[] = [],
+  opponentPickupFaces: string[] = [],
 ): number {
   if (tile.kind === "fake" || (tile.color === joker.color && tile.number === joker.number)) return 100;
   const others = hand.filter((other) => other.id !== tile.id);
@@ -199,7 +200,8 @@ export function botTileValue(
     ? ["red", "blue", "black", "yellow"].filter((color) => color !== tile.color &&
       copiesAvailable(color, tile.number) > 0).length
     : 0;
-  return (duplicate ? 5 : 0) + liveNeighbors * 3 + liveSetFaces * 2;
+  const pickupRisk = tile.kind === "normal" && opponentPickupFaces.includes(faceKey(tile.color, tile.number)) ? 8 : 0;
+  return (duplicate ? 5 : 0) + liveNeighbors * 3 + liveSetFaces * 2 + pickupRisk;
 }
 
 /** Selects the discard that leaves the strongest combination of melds and pairs. */
@@ -209,6 +211,7 @@ export function chooseBotDiscardIndex(
   indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
   seenDiscards: Tile[] = [],
   difficulty: BotDifficulty = "normal",
+  opponentPickupFaces: string[] = [],
 ): number {
   if (!hand.length) return -1;
   if (difficulty === "easy") {
@@ -223,7 +226,7 @@ export function chooseBotDiscardIndex(
   const fullMask = (1 << hand.length) - 1;
   for (let index = 0; index < hand.length; index++) {
     const strength = evaluate(fullMask & ~(1 << index));
-    const tieBreak = -botTileValue(hand[index], hand, joker, memory);
+    const tieBreak = -botTileValue(hand[index], hand, joker, memory, difficulty === "hard" ? opponentPickupFaces : []);
     if (strength > bestStrength || (strength === bestStrength && tieBreak > bestTieBreak)) {
       bestStrength = strength;
       bestTieBreak = tieBreak;
