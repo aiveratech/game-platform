@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { botShouldTakeDiscard, canWin, chooseBotDiscardIndex, createDeck, getJoker, type BotDifficulty, type Tile } from "./engine.ts";
+import { botShouldTakeDiscard, canWin, chooseBotDiscardIndex, createDeck, getJoker, opponentThreatFaces, type BotDifficulty, type Tile } from "./engine.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -119,11 +119,9 @@ Deno.serve(async (req: Request) => {
             state.winnerId = null;
           } else {
             hand.push(drawn);
-            const pickupFaces = ((state as any).opponentPickups ?? [])
+            const pickupFaces = opponentThreatFaces(((state as any).opponentPickups ?? [])
               .filter((pickup: any) => pickup.seat !== bot.seat)
-              .map((pickup: any) => pickup.tile)
-              .filter((tile: Tile) => tile.kind === "normal")
-              .map((tile: Tile) => `${tile.color}:${tile.number}`);
+              .map((pickup: any) => pickup.tile));
             const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator, seenDiscards, difficulty, pickupFaces);
             const [discarded] = hand.splice(discardIndex, 1);
             (state as any).opponentPickups = ((state as any).opponentPickups ?? [])
