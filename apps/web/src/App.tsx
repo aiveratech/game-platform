@@ -51,6 +51,8 @@ const games: Game[] = [
 ];
 
 const filters = ["Tümü", "Masa Oyunları", "Kart Oyunları", "Zekâ Oyunları"] as const;
+const tileColorLabels: Record<string, string> = { red: "KIRMIZI", blue: "MAVİ", black: "SİYAH", yellow: "SARI", special: "SAHTE OKEY" };
+
 const roleLabels: Record<PlatformRole, string> = {
   guest: "Misafir",
   player: "Oyuncu",
@@ -722,7 +724,7 @@ export default function App() {
               <div className="okey-board-center">
                 <div className="okey-center-label">GÖSTERGE</div>
                 <div className="okey-center-tiles">
-                  <div className={`okey-mini-tile tile-${okeyView.indicator.color}`}><strong>{okeyView.indicator.number}</strong><small>{okeyView.indicator.color}</small></div>
+                  <div className={`okey-mini-tile tile-${okeyView.indicator.color}`}><strong>{okeyView.indicator.number}</strong><small>{tileColorLabels[okeyView.indicator.color] ?? ""}</small></div>
                   <div className={`okey-mini-tile tile-${okeyView.joker.color}`}><strong>{okeyView.joker.number}</strong><small>OKEY</small></div>
                 </div>
                 <div className="okey-discard-pile"><span>SON ATILAN</span><strong className={okeyView.discardTop ? `tile-${okeyView.discardTop.color}` : ""}>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "★" : okeyView.discardTop.number) : "—"}</strong><small>{okeyView.discardTop ? (okeyView.discardTop.kind === "fake" ? "Sahte Okey" : okeyView.discardTop.color) : "Taş bekleniyor"}</small></div>
@@ -734,7 +736,7 @@ export default function App() {
               <button className="okey-secondary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taşı al</button>
             </div>
             <div className="okey-hand-panel"><div className="okey-hand-heading"><div><span>OYUNCU ALANI</span><strong>Taşların <small>{okeyView.hand.length} / 15</small></strong></div><small>{okeyView.needsDiscard ? "Atmak için bir taşa dokun" : "Önce taş çekmelisin"}</small></div>
-              <div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE" : tile.color.toLocaleUpperCase("tr-TR")}</small></button>)}</div>
+              <div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE OKEY" : tileColorLabels[tile.color] ?? ""}</small></button>)}</div>
             </div>
             {okeyView.winnerId && <div className="okey-winner">🏆 {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"} oyunu kazandı!</div>}
           </>}
