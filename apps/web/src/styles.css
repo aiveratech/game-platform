@@ -146,3 +146,11 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 .okey-player.is-current .okey-player-copy small{color:#9dd4ff}
 .okey-player.is-current .okey-player-copy small{animation:bot-think-pulse 1.8s ease-in-out infinite}
 @keyframes bot-think-pulse{0%,100%{opacity:.55}50%{opacity:1}}
+
+
+/* Manual Okey tile arrangement controls */
+.okey-manual-controls{display:flex;gap:6px;align-items:center}
+.okey-manual-controls button{min-height:40px;padding:8px 11px;border:1px solid #365b80;border-radius:10px;background:#102b47;color:#dceeff;font-size:12px;font-weight:800}
+.okey-manual-controls button:disabled{opacity:.4;cursor:not-allowed}
+.okey-tile{cursor:pointer}
+@media(max-width:640px){.okey-manual-controls{display:grid;grid-template-columns:1fr 1fr}.okey-manual-controls button{min-height:44px}.okey-hand-tools{gap:8px}}
