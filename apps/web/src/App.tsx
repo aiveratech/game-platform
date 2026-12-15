@@ -115,6 +115,8 @@ export default function App() {
   const [roomNotice, setRoomNotice] = useState("");
   const [activeOkeySession, setActiveOkeySession] = useState<string | null>(null);
   const [okeyView, setOkeyView] = useState<OkeyView | null>(null);
+  const [selectedOkeyTileId, setSelectedOkeyTileId] = useState<string | null>(null);
+  const [okeyHandSort, setOkeyHandSort] = useState<"color" | "number">("color");
   const [okeyBusy, setOkeyBusy] = useState(false);
   const [okeyError, setOkeyError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
@@ -735,8 +737,15 @@ export default function App() {
               <button className="okey-primary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard} onClick={() => void runOkeyAction("draw", { source: "wall" })}>Desteden taş çek</button>
               <button className="okey-secondary-action" type="button" disabled={okeyBusy || !okeyView.isMyTurn || okeyView.needsDiscard || !okeyView.discardTop} onClick={() => void runOkeyAction("draw", { source: "discard" })}>Yerden taşı al</button>
             </div>
-            <div className="okey-hand-panel"><div className="okey-hand-heading"><div><span>OYUNCU ALANI</span><strong>Taşların <small>{okeyView.hand.length} / 15</small></strong></div><small>{okeyView.needsDiscard ? "Atmak için bir taşa dokun" : "Önce taş çekmelisin"}</small></div>
-              <div className="okey-tiles">{okeyView.hand.map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} className={`okey-tile tile-${tile.color}`} onClick={() => void runOkeyAction("discard", { tileId: tile.id })}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE OKEY" : tileColorLabels[tile.color] ?? ""}</small></button>)}</div>
+            <div className="okey-hand-panel"><div className="okey-hand-heading"><div><span>OYUNCU ALANI</span><strong>Taşların <small>{okeyView.hand.length} / 15</small></strong></div><small>{!okeyView.isMyTurn ? "Sıra sende değil" : okeyView.needsDiscard ? "Bir taş seç, ardından at" : "Önce taş çekmelisin"}</small></div>
+              <div className="okey-hand-tools">
+                <div className="okey-sort-controls" aria-label="Taşları sırala">
+                  <button type="button" className={okeyHandSort === "color" ? "active" : ""} onClick={() => setOkeyHandSort("color")}>Renge göre</button>
+                  <button type="button" className={okeyHandSort === "number" ? "active" : ""} onClick={() => setOkeyHandSort("number")}>Sayıya göre</button>
+                </div>
+                <button type="button" className="okey-discard-selected" disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard || !selectedOkeyTileId} onClick={() => { const tileId = selectedOkeyTileId; if (tileId) { setSelectedOkeyTileId(null); void runOkeyAction("discard", { tileId }); } }}>Seçili taşı at</button>
+              </div>
+              <div className="okey-tiles">{[...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)).map((tile) => <button type="button" key={tile.id} disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard} aria-pressed={selectedOkeyTileId === tile.id} className={`okey-tile tile-${tile.color} ${selectedOkeyTileId === tile.id ? "is-selected" : ""}`} onClick={() => setSelectedOkeyTileId(selectedOkeyTileId === tile.id ? null : tile.id)}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE OKEY" : tileColorLabels[tile.color] ?? ""}</small></button>)}</div>
             </div>
             {okeyView.winnerId && <div className="okey-winner">🏆 {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"} oyunu kazandı!</div>}
           </>}
