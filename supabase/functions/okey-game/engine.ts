@@ -232,11 +232,12 @@ export function botShouldTakeDiscard(
   top: Tile | undefined,
   joker: { color: string; number: number },
   indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
+  seenDiscards: Tile[] = [],
 ): boolean {
   if (!top || !hand.length) return false;
   const currentStrength = botHandStrength(hand, indicator, joker);
   const expanded = [...hand, top];
-  const bestIndex = chooseBotDiscardIndex(expanded, joker, indicator);
+  const bestIndex = chooseBotDiscardIndex(expanded, joker, indicator, seenDiscards);
   const improvedHand = expanded.filter((_, index) => index !== bestIndex);
   return botHandStrength(improvedHand, indicator, joker) > currentStrength;
 }
