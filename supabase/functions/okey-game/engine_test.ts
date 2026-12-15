@@ -160,3 +160,35 @@ Deno.test("Bot reduces run potential when all connecting copies are visible in d
     throw new Error(`Expected visible discards to reduce tile potential, got ${withoutMemory} and ${withMemory}`);
   }
 });
+
+
+Deno.test("Easy bot uses a simpler local tile heuristic", () => {
+  const joker = { color: "black", number: 13 };
+  const hand: Tile[] = [
+    { id: "r5a", color: "red", number: 5, kind: "normal" },
+    { id: "r5b", color: "red", number: 5, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const easyIndex = chooseBotDiscardIndex(hand, joker, undefined, [], "easy");
+  const normalIndex = chooseBotDiscardIndex(hand, joker, undefined, [], "normal");
+  if (hand[easyIndex]?.id !== "b12" || hand[normalIndex]?.id !== "b12") {
+    throw new Error("Both levels should preserve a pair in this clear-cut hand");
+  }
+});
+
+Deno.test("Hard bot consults visible discard memory when breaking ties", () => {
+  const indicator: Tile = { id: "ind", color: "yellow", number: 13, kind: "normal" };
+  const joker = { color: "yellow", number: 1 };
+  const hand: Tile[] = [
+    { id: "r5", color: "red", number: 5, kind: "normal" },
+    { id: "b5", color: "blue", number: 5, kind: "normal" },
+    { id: "y5", color: "yellow", number: 5, kind: "normal" },
+    { id: "b12", color: "blue", number: 12, kind: "normal" },
+  ];
+  const seen: Tile[] = [
+    { id: "seen-r4a", color: "red", number: 4, kind: "normal" },
+    { id: "seen-r4b", color: "red", number: 4, kind: "normal" },
+  ];
+  const index = chooseBotDiscardIndex(hand, joker, indicator, seen, "hard");
+  if (hand[index]?.id !== "b12") throw new Error("Hard bot should preserve the strongest set");
+});
