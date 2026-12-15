@@ -142,3 +142,7 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
   .okey-board{width:100%;min-width:0}
   .okey-hand-panel,.okey-hand-tools,.okey-turn-banner{min-width:0;max-width:100%}
 }
+
+.okey-player.is-current .okey-player-copy small{color:#9dd4ff}
+.okey-player.is-current .okey-player-copy small{animation:bot-think-pulse 1.8s ease-in-out infinite}
+@keyframes bot-think-pulse{0%,100%{opacity:.55}50%{opacity:1}}
