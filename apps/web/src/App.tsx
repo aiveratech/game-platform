@@ -39,6 +39,29 @@ type MyGameSession = { session_id: string; room_id: string; room_name: string; g
 type RoomInvite = { id: string; room_id: string; inviter_id: string; status: string; created_at: string };
 type OkeyTile = { id: string; color: string; number: number; kind: "normal" | "fake" };
 type OkeyView = { phase: string; winnerId?: string | null; players: { userId: string; seat: number; username: string; tileCount: number }[]; hand: OkeyTile[]; wallCount: number; discardTop: OkeyTile | null; discardCount: number; indicator: OkeyTile; joker: { color: string; number: number }; currentSeat: number; isMyTurn: boolean; needsDiscard: boolean; turnNumber: number; startedAt: string };
+type OkeyMeldType = "pair" | "run" | "set";
+type OkeyMeld = { id: string; type: OkeyMeldType; tileIds: string[] };
+
+function isOkeyMeldValid(tiles: OkeyTile[], type: OkeyMeldType, joker: { color: string; number: number }): boolean {
+  if (type === "pair" && tiles.length !== 2) return false;
+  if (type === "run" && (tiles.length < 3 || tiles.length > 13)) return false;
+  if (type === "set" && (tiles.length < 3 || tiles.length > 4)) return false;
+  const wild = tiles.filter(t => t.kind === "fake" || (t.color === joker.color && t.number === joker.number)).length;
+  const fixed = tiles.filter(t => t.kind === "normal" && !(t.color === joker.color && t.number === joker.number));
+  if (type === "pair") return wild > 0 || (fixed.length === 2 && fixed[0].color === fixed[1].color && fixed[0].number === fixed[1].number);
+  if (type === "set") {
+    if (fixed.length && fixed.some(t => t.number !== fixed[0].number)) return false;
+    if (new Set(fixed.map(t => t.color)).size !== fixed.length) return false;
+    return true;
+  }
+  if (fixed.length && fixed.some(t => t.color !== fixed[0].color)) return false;
+  const numbers = fixed.map(t => t.number).sort((a,b) => a-b);
+  if (new Set(numbers).size !== numbers.length) return false;
+  if (numbers.length < 2) return true;
+  const span = numbers[numbers.length - 1] - numbers[0] + 1;
+  return span <= tiles.length && numbers.length + wild >= span;
+}
+
 type AuditRow = { id: number; actor_id: string | null; action: string; target_type: string; target_id: string | null; metadata: Record<string, unknown>; created_at: string };
 
 const games: Game[] = [
@@ -119,6 +142,8 @@ export default function App() {
   const [okeyHandSort, setOkeyHandSort] = useState<"color" | "number">("color");
   const [okeyHandOrder, setOkeyHandOrder] = useState<string[]>([]);
   const [draggingOkeyTileId, setDraggingOkeyTileId] = useState<string | null>(null);
+  const [selectedOkeyTileIds, setSelectedOkeyTileIds] = useState<string[]>([]);
+  const [okeyMelds, setOkeyMelds] = useState<OkeyMeld[]>([]);
   const [okeyBusy, setOkeyBusy] = useState(false);
   const [okeyError, setOkeyError] = useState("");
   const [auditRows, setAuditRows] = useState<AuditRow[]>([]);
@@ -752,13 +777,20 @@ export default function App() {
                   <button type="button" className={okeyHandSort === "color" ? "active" : ""} onClick={() => { setOkeyHandSort("color"); setOkeyHandOrder([]); }}>Renge göre</button>
                   <button type="button" className={okeyHandSort === "number" ? "active" : ""} onClick={() => { setOkeyHandSort("number"); setOkeyHandOrder([]); }}>Sayıya göre</button>
                 </div>
+                <div className="okey-meld-controls" aria-label="Per ve çift düzenleme">
+                  <span>{selectedOkeyTileIds.length} taş seçili</span>
+                  <button type="button" disabled={!okeyView || !isOkeyMeldValid(okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)), "pair", okeyView.joker)} onClick={() => { if (!okeyView) return; const tiles = okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)); if (!isOkeyMeldValid(tiles, "pair", okeyView.joker)) return; setOkeyMelds(current => [...current, { id: crypto.randomUUID(), type: "pair", tileIds: tiles.map(t => t.id) }]); setSelectedOkeyTileIds([]); }}>Çift yap</button>
+                  <button type="button" disabled={!okeyView || !isOkeyMeldValid(okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)), "run", okeyView.joker)} onClick={() => { if (!okeyView) return; const tiles = okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)); if (!isOkeyMeldValid(tiles, "run", okeyView.joker)) return; setOkeyMelds(current => [...current, { id: crypto.randomUUID(), type: "run", tileIds: tiles.map(t => t.id) }]); setSelectedOkeyTileIds([]); }}>Seri yap</button>
+                  <button type="button" disabled={!okeyView || !isOkeyMeldValid(okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)), "set", okeyView.joker)} onClick={() => { if (!okeyView) return; const tiles = okeyView.hand.filter(t => selectedOkeyTileIds.includes(t.id)); if (!isOkeyMeldValid(tiles, "set", okeyView.joker)) return; setOkeyMelds(current => [...current, { id: crypto.randomUUID(), type: "set", tileIds: tiles.map(t => t.id) }]); setSelectedOkeyTileIds([]); }}>Per yap</button>
+                  <button type="button" disabled={!selectedOkeyTileIds.length} onClick={() => { const ids = selectedOkeyTileIds; setOkeyMelds(current => current.filter(m => !m.tileIds.some(id => ids.includes(id)))); setSelectedOkeyTileIds([]); }}>Grubu çöz</button>
+                </div>
                 <div className="okey-manual-controls" aria-label="Seçili taşı elle taşı">
                   <button type="button" disabled={!selectedOkeyTileId} onClick={() => setOkeyHandOrder((current) => { const base = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = current.length === base.length ? [...current] : base.map(tile => tile.id); const at = ids.indexOf(selectedOkeyTileId!); if (at > 0) [ids[at-1], ids[at]] = [ids[at], ids[at-1]]; return ids; })}>← Sola taşı</button>
                   <button type="button" disabled={!selectedOkeyTileId} onClick={() => setOkeyHandOrder((current) => { const base = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = current.length === base.length ? [...current] : base.map(tile => tile.id); const at = ids.indexOf(selectedOkeyTileId!); if (at >= 0 && at < ids.length-1) [ids[at], ids[at+1]] = [ids[at+1], ids[at]]; return ids; })}>Sağa taşı →</button>
                 </div>
                 <button type="button" className="okey-discard-selected" disabled={okeyBusy || !okeyView.isMyTurn || !okeyView.needsDiscard || !selectedOkeyTileId} onClick={() => { const tileId = selectedOkeyTileId; if (tileId) { setSelectedOkeyTileId(null); void runOkeyAction("discard", { tileId }); } }}>Seçili taşı at</button>
               </div>
-              <div className="okey-tiles">{(() => { const sorted = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = okeyHandOrder.length === sorted.length && okeyHandOrder.every(id => sorted.some(tile => tile.id === id)) ? okeyHandOrder : sorted.map(tile => tile.id); const byId = new Map(sorted.map(tile => [tile.id, tile])); return ids.map(id => byId.get(id)!).filter(Boolean); })().map((tile) => <button type="button" key={tile.id} disabled={okeyBusy} aria-pressed={selectedOkeyTileId === tile.id} className={`okey-tile tile-${tile.color} ${selectedOkeyTileId === tile.id ? "is-selected" : ""}`} onClick={() => setSelectedOkeyTileId(selectedOkeyTileId === tile.id ? null : tile.id)} data-okey-tile-id={tile.id} onPointerDown={() => setDraggingOkeyTileId(tile.id)} onPointerUp={(event) => { if (draggingOkeyTileId && draggingOkeyTileId !== tile.id) { const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-okey-tile-id]"); const targetId = hit?.dataset.okeyTileId ?? tile.id; setOkeyHandOrder((current) => { const sorted = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = current.length === sorted.length && current.every(id => sorted.some(t => t.id === id)) ? [...current] : sorted.map(t => t.id); const from = ids.indexOf(draggingOkeyTileId); const to = ids.indexOf(targetId); if (from >= 0 && to >= 0) { const [moved] = ids.splice(from, 1); ids.splice(to, 0, moved); } return ids; }); setSelectedOkeyTileId(draggingOkeyTileId); } setDraggingOkeyTileId(null); }} onPointerCancel={() => setDraggingOkeyTileId(null)}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE OKEY" : tileColorLabels[tile.color] ?? ""}</small></button>)}</div>
+              <div className="okey-tiles">{(() => { const sorted = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = okeyHandOrder.length === sorted.length && okeyHandOrder.every(id => sorted.some(tile => tile.id === id)) ? okeyHandOrder : sorted.map(tile => tile.id); const byId = new Map(sorted.map(tile => [tile.id, tile])); return ids.map(id => byId.get(id)!).filter(Boolean); })().map((tile) => <button type="button" key={tile.id} disabled={okeyBusy} aria-pressed={selectedOkeyTileId === tile.id} className={`okey-tile tile-${tile.color} ${selectedOkeyTileIds.includes(tile.id) || selectedOkeyTileId === tile.id ? "is-selected" : ""}`} onClick={() => { setSelectedOkeyTileId(tile.id); setSelectedOkeyTileIds(current => current.includes(tile.id) ? current.filter(id => id !== tile.id) : [...current, tile.id]); }} data-okey-tile-id={tile.id} onPointerDown={() => setDraggingOkeyTileId(tile.id)} onPointerUp={(event) => { if (draggingOkeyTileId && draggingOkeyTileId !== tile.id) { const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-okey-tile-id]"); const targetId = hit?.dataset.okeyTileId ?? tile.id; setOkeyHandOrder((current) => { const sorted = [...okeyView.hand].sort((x,y) => okeyHandSort === "color" ? x.color.localeCompare(y.color) || x.number-y.number : x.number-y.number || x.color.localeCompare(y.color)); const ids = current.length === sorted.length && current.every(id => sorted.some(t => t.id === id)) ? [...current] : sorted.map(t => t.id); const from = ids.indexOf(draggingOkeyTileId); const to = ids.indexOf(targetId); if (from >= 0 && to >= 0) { const [moved] = ids.splice(from, 1); ids.splice(to, 0, moved); } return ids; }); setSelectedOkeyTileId(draggingOkeyTileId); } setDraggingOkeyTileId(null); }} onPointerCancel={() => setDraggingOkeyTileId(null)}><strong>{tile.kind === "fake" ? okeyView.joker.number : tile.number}</strong><small>{tile.kind === "fake" ? "SAHTE OKEY" : tileColorLabels[tile.color] ?? ""}</small></button>)}</div>
             </div>
             {okeyView.winnerId && <div className="okey-winner">🏆 {okeyView.players.find((p) => p.userId === okeyView.winnerId)?.username ?? "Oyuncu"} oyunu kazandı!</div>}
           </>}
