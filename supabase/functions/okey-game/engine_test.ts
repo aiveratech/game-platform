@@ -1,4 +1,4 @@
-import { botHandStrength, botShouldTakeDiscard, botTileValue, chooseBotDiscardIndex, createDeck, getJoker, type Tile } from "./engine.ts";
+import { botHandStrength, botShouldTakeDiscard, botTileValue, chooseBotDiscardIndex, createDeck, getJoker, opponentThreatFaces, type Tile } from "./engine.ts";
 
 Deno.test("Okey deck contains 106 uniquely identified tiles", () => {
   const deck = createDeck();
