@@ -155,32 +155,8 @@ Deno.serve(async (req: Request) => {
       } else {
         state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
         state.turnNumber += 1;
-        let botSafety = 0;
-        while (state.phase === "playing" && botSafety++ < 3) {
-          const bot: any = state.players.find((p: any) => p.seat === state.currentSeat);
-          if (!bot?.isBot) break;
-          const botHand: Tile[] = state.hands[bot.userId] ?? [];
-          const discardCandidate = state.discard.at(-1);
-          const takeDiscard = botShouldTakeDiscard(botHand, discardCandidate, state.joker);
-          const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
-          if (!drawn) {
-            // The wall is exhausted: end the hand instead of leaving the turn stuck on a bot.
-            state.phase = "finished";
-            state.winnerId = null;
-            break;
-          }
-          botHand.push(drawn);
-          const discardIndex = chooseBotDiscardIndex(botHand, state.joker);
-          const [botDiscard] = botHand.splice(discardIndex, 1);
-          state.discard.push(botDiscard);
-          if (canWin(botHand, state.indicator, state.joker)) {
-            state.phase = "finished";
-            state.winnerId = bot.userId;
-            break;
-          }
-          state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
-          state.turnNumber += 1;
-        }
+        // Bot turns are advanced only by the state action after the persisted think deadline.
+        // Do not execute bot moves inside the human discard request.
       }
     }
 
