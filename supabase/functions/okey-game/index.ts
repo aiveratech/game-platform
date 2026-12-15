@@ -96,14 +96,14 @@ Deno.serve(async (req: Request) => {
         } else if (now >= nextActionAt) {
           const hand: Tile[] = state.hands[bot.userId] ?? [];
           const top = state.discard.at(-1);
-          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker);
+          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker, state.indicator);
           const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
           if (!drawn) {
             state.phase = "finished";
             state.winnerId = null;
           } else {
             hand.push(drawn);
-            const discardIndex = chooseBotDiscardIndex(hand, state.joker);
+            const discardIndex = chooseBotDiscardIndex(hand, state.joker, state.indicator);
             const [discarded] = hand.splice(discardIndex, 1);
             state.discard.push(discarded);
             if (canWin(hand, state.indicator, state.joker)) {
