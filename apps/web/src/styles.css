@@ -130,3 +130,15 @@
 
 .okey-turn-banner.is-finished{border-color:#8babc8;background:linear-gradient(110deg,#142e4c,#0c2039);color:#e7f2ff}
 .okey-turn-banner.is-finished .okey-turn-pulse{background:#8da8c5;box-shadow:none}
+
+/* Prevent horizontal page drift on narrow mobile viewports. */
+html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
+.app-shell{width:100%;min-width:0;max-width:1440px}
+.hero,.hero-copy,.hero-art,.okey-table-section,.lobby-section{min-width:0;max-width:100%}
+@media(max-width:620px){
+  .hero{grid-template-columns:minmax(0,1fr);overflow:hidden}
+  .hero h1{overflow-wrap:anywhere}
+  .okey-table-section{width:auto;margin-left:8px;margin-right:8px}
+  .okey-board{width:100%;min-width:0}
+  .okey-hand-panel,.okey-hand-tools,.okey-turn-banner{min-width:0;max-width:100%}
+}
