@@ -170,13 +170,35 @@ export function botHandStrength(
 }
 
 /** Estimates how useful a tile is to retain in a bot hand. Higher is better. */
-export function botTileValue(tile: Tile, hand: Tile[], joker: { color: string; number: number }): number {
+export function botTileValue(
+  tile: Tile,
+  hand: Tile[],
+  joker: { color: string; number: number },
+  seenDiscards: Tile[] = [],
+): number {
   if (tile.kind === "fake" || (tile.color === joker.color && tile.number === joker.number)) return 100;
   const others = hand.filter((other) => other.id !== tile.id);
+  const faceKey = (color: string, number: number) => `${color}:${number}`;
+  const discarded = new Map<string, number>();
+  for (const seen of seenDiscards) {
+    if (seen.kind === "normal") {
+      const key = faceKey(seen.color, seen.number);
+      discarded.set(key, (discarded.get(key) ?? 0) + 1);
+    }
+  }
+  const copiesAvailable = (color: string, number: number) =>
+    Math.max(0, 2 - (discarded.get(faceKey(color, number)) ?? 0) -
+      others.filter((other) => other.kind === "normal" && other.color === color && other.number === number).length);
   const duplicate = others.some((other) => other.kind === "normal" && tile.kind === "normal" && other.color === tile.color && other.number === tile.number);
-  const neighbors = others.filter((other) => other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
-  const sameNumber = others.filter((other) => other.kind === "normal" && other.number === tile.number && other.color !== tile.color).length;
-  return (duplicate ? 5 : 0) + neighbors * 3 + sameNumber * 2;
+  const liveNeighbors = tile.kind === "normal"
+    ? [-2, -1, 1, 2].filter((delta) => tile.number + delta >= 1 && tile.number + delta <= 13 &&
+      copiesAvailable(tile.color, tile.number + delta) > 0).length
+    : 0;
+  const liveSetFaces = tile.kind === "normal"
+    ? ["red", "blue", "black", "yellow"].filter((color) => color !== tile.color &&
+      copiesAvailable(color, tile.number) > 0).length
+    : 0;
+  return (duplicate ? 5 : 0) + liveNeighbors * 3 + liveSetFaces * 2;
 }
 
 /** Selects the discard that leaves the strongest combination of melds and pairs. */
@@ -184,6 +206,7 @@ export function chooseBotDiscardIndex(
   hand: Tile[],
   joker: { color: string; number: number },
   indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
+  seenDiscards: Tile[] = [],
 ): number {
   if (!hand.length) return -1;
   let bestIndex = 0;
@@ -193,7 +216,7 @@ export function chooseBotDiscardIndex(
   const fullMask = (1 << hand.length) - 1;
   for (let index = 0; index < hand.length; index++) {
     const strength = evaluate(fullMask & ~(1 << index));
-    const tieBreak = -botTileValue(hand[index], hand, joker);
+    const tieBreak = -botTileValue(hand[index], hand, joker, seenDiscards);
     if (strength > bestStrength || (strength === bestStrength && tieBreak > bestTieBreak)) {
       bestStrength = strength;
       bestTieBreak = tieBreak;
