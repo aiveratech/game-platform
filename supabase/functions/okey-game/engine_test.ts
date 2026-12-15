@@ -65,6 +65,85 @@ Deno.test("Okey accepts seven pairs as a winning hand", async () => {
   if (!canWin(hand, indicator, joker)) throw new Error("Seven pairs should be accepted");
 });
 
+
+Deno.test("Indicator tiles are not wild in seven-pairs evaluation", async () => {
+  const { canWin } = await import("./engine.ts");
+  const indicator: Tile = { id: "indicator", color: "blue", number: 5, kind: "normal" };
+  const joker = { color: "blue", number: 6 };
+  const hand: Tile[] = [];
+  for (const [color, number] of [["red", 1], ["red", 3], ["red", 7], ["red", 9], ["yellow", 2]] as const) {
+    hand.push(
+      { id: `a-${color}-${number}`, color, number, kind: "normal" },
+      { id: `b-${color}-${number}`, color, number, kind: "normal" },
+    );
+  }
+  hand.push(
+    { id: "indicator-a", color: "blue", number: 5, kind: "normal" },
+    { id: "indicator-b", color: "blue", number: 5, kind: "normal" },
+    { id: "single-yellow", color: "yellow", number: 12, kind: "normal" },
+    { id: "single-black", color: "black", number: 11, kind: "normal" },
+  );
+  if (canWin(hand, indicator, joker)) throw new Error("Indicator tiles must not act as wild jokers");
+});
+
+Deno.test("Fake okey tiles represent the current okey face but are not wild", async () => {
+  const { canWin } = await import("./engine.ts");
+  const indicator: Tile = { id: "indicator", color: "blue", number: 5, kind: "normal" };
+  const joker = { color: "blue", number: 6 };
+  const validHand: Tile[] = [];
+  for (const number of [1, 3, 5, 7, 9, 11]) {
+    validHand.push(
+      { id: `red-a-${number}`, color: "red", number, kind: "normal" },
+      { id: `red-b-${number}`, color: "red", number, kind: "normal" },
+    );
+  }
+  validHand.push(
+    { id: "fake-a", color: "special", number: 0, kind: "fake" },
+    { id: "fake-b", color: "special", number: 0, kind: "fake" },
+  );
+  if (!canWin(validHand, indicator, joker)) {
+    throw new Error("Two fake okey tiles should form a pair of the represented face");
+  }
+
+  const invalidHand: Tile[] = [];
+  for (const number of [1, 3, 5, 7, 9]) {
+    invalidHand.push(
+      { id: `pair-a-${number}`, color: "red", number, kind: "normal" },
+      { id: `pair-b-${number}`, color: "red", number, kind: "normal" },
+    );
+  }
+  invalidHand.push(
+    { id: "fake-a", color: "special", number: 0, kind: "fake" },
+    { id: "fake-b", color: "special", number: 0, kind: "fake" },
+    { id: "single-yellow", color: "yellow", number: 12, kind: "normal" },
+    { id: "single-black", color: "black", number: 11, kind: "normal" },
+  );
+  if (canWin(invalidHand, indicator, joker)) {
+    throw new Error("Fake okey tiles must not substitute for arbitrary singleton faces");
+  }
+});
+
+Deno.test("Actual okey, not indicator, completes a run in bot meld evaluation", () => {
+  const indicator: Tile = { id: "indicator", color: "blue", number: 5, kind: "normal" };
+  const joker = { color: "blue", number: 6 };
+  const actualOkeyHand: Tile[] = [
+    { id: "r1", color: "red", number: 1, kind: "normal" },
+    { id: "r2", color: "red", number: 2, kind: "normal" },
+    { id: "okey", color: "blue", number: 6, kind: "normal" },
+  ];
+  const indicatorHand: Tile[] = [
+    { id: "r1", color: "red", number: 1, kind: "normal" },
+    { id: "r2", color: "red", number: 2, kind: "normal" },
+    { id: "indicator", color: "blue", number: 5, kind: "normal" },
+  ];
+  if (botHandStrength(actualOkeyHand, indicator, joker) < 300) {
+    throw new Error("Actual okey should complete the three-tile run");
+  }
+  if (botHandStrength(indicatorHand, indicator, joker) >= 300) {
+    throw new Error("Indicator must not be evaluated as a wildcard");
+  }
+});
+
 Deno.test("Bot discards an isolated tile before a connected sequence", () => {
   const joker = { color: "black", number: 13 };
   const hand: Tile[] = [
