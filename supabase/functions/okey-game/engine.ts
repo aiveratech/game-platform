@@ -115,6 +115,54 @@ export function canWin(hand: Tile[], indicator: Tile, joker: { color: string; nu
   return solve(fullMask);
 }
 
+/** Scores the best non-overlapping meld and pair arrangement in a hand. */
+export function botHandStrength(
+  hand: Tile[],
+  indicator: Tile,
+  joker: { color: string; number: number },
+): number {
+  const memo = new Map<number, number>();
+  const fullMask = (1 << hand.length) - 1;
+  const isWild = (tile: Tile) =>
+    tile.kind === "normal" && tile.color === indicator.color && tile.number === indicator.number;
+  const faceKey = (tile: Tile) => {
+    const face = tile.kind === "fake" ? joker : tile;
+    return `${face.color}:${face.number}`;
+  };
+  const solve = (mask: number): number => {
+    if (mask === 0) return 0;
+    const cached = memo.get(mask);
+    if (cached !== undefined) return cached;
+    let first = 0;
+    while ((mask & (1 << first)) === 0) first++;
+    const withoutFirst = mask & ~(1 << first);
+    // Keeping a tile unmatched is always an option; pairs are useful but weaker than melds.
+    let best = solve(withoutFirst);
+    for (let i = first + 1; i < hand.length; i++) {
+      if (!(mask & (1 << i))) continue;
+      const a = hand[first], b = hand[i];
+      if (isWild(a) || isWild(b) || faceKey(a) === faceKey(b)) {
+        best = Math.max(best, 42 + solve(withoutFirst & ~(1 << i)));
+      }
+    }
+    const remaining: number[] = [];
+    for (let i = first + 1; i < hand.length; i++) if (mask & (1 << i)) remaining.push(i);
+    for (const size of [3, 4]) {
+      if (size - 1 > remaining.length) continue;
+      for (const rest of choose(remaining, size - 1)) {
+        const indices = [first, ...rest];
+        const group = indices.map((index) => hand[index]);
+        if (!isValidGroup(group, indicator, joker)) continue;
+        const nextMask = indices.reduce((value, index) => value & ~(1 << index), mask);
+        best = Math.max(best, size * 100 + solve(nextMask));
+      }
+    }
+    memo.set(mask, best);
+    return best;
+  };
+  return solve(fullMask);
+}
+
 /** Estimates how useful a tile is to retain in a bot hand. Higher is better. */
 export function botTileValue(tile: Tile, hand: Tile[], joker: { color: string; number: number }): number {
   if (tile.kind === "fake" || (tile.color === joker.color && tile.number === joker.number)) return 100;
@@ -125,16 +173,40 @@ export function botTileValue(tile: Tile, hand: Tile[], joker: { color: string; n
   return (duplicate ? 5 : 0) + neighbors * 3 + sameNumber * 2;
 }
 
-/** Pick the least useful tile to discard from a hand. */
-export function chooseBotDiscardIndex(hand: Tile[], joker: { color: string; number: number }): number {
+/** Selects the discard that leaves the strongest combination of melds and pairs. */
+export function chooseBotDiscardIndex(
+  hand: Tile[],
+  joker: { color: string; number: number },
+  indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
+): number {
   if (!hand.length) return -1;
-  return hand.reduce((worst, tile, index, all) =>
-    botTileValue(tile, all, joker) < botTileValue(all[worst], all, joker) ? index : worst, 0);
+  let bestIndex = 0;
+  let bestStrength = Number.NEGATIVE_INFINITY;
+  let bestTieBreak = Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < hand.length; index++) {
+    const remaining = hand.filter((_, candidate) => candidate !== index);
+    const strength = botHandStrength(remaining, indicator, joker);
+    const tieBreak = -botTileValue(hand[index], hand, joker);
+    if (strength > bestStrength || (strength === bestStrength && tieBreak > bestTieBreak)) {
+      bestStrength = strength;
+      bestTieBreak = tieBreak;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
 }
 
-/** Take the top discard only when it improves on the bot's weakest tile. */
-export function botShouldTakeDiscard(hand: Tile[], top: Tile | undefined, joker: { color: string; number: number }): boolean {
+/** Take a discard only when the best resulting hand is stronger than the current hand. */
+export function botShouldTakeDiscard(
+  hand: Tile[],
+  top: Tile | undefined,
+  joker: { color: string; number: number },
+  indicator: Tile = { id: "unknown-indicator", color: "special", number: -1, kind: "fake" },
+): boolean {
   if (!top || !hand.length) return false;
-  const weakest = Math.min(...hand.map((tile) => botTileValue(tile, hand, joker)));
-  return botTileValue(top, hand, joker) > weakest;
+  const currentStrength = botHandStrength(hand, indicator, joker);
+  const expanded = [...hand, top];
+  const bestIndex = chooseBotDiscardIndex(expanded, joker, indicator);
+  const improvedHand = expanded.filter((_, index) => index !== bestIndex);
+  return botHandStrength(improvedHand, indicator, joker) > currentStrength;
 }
