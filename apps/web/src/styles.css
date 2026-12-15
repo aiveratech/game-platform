@@ -184,3 +184,7 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 /* Okey hand drag-and-drop feedback */
 .okey-tile.is-dragging{opacity:.55;transform:translateY(-10px) scale(.97);cursor:grabbing;z-index:2}
 .okey-tile.is-drop-target{outline:3px dashed #67c4ff;outline-offset:3px;transform:translateY(-5px);box-shadow:0 7px 0 #8ca9bf,0 0 0 5px #3d9fff30}
+
+/* Visually distinguish tiles assigned to a hand-built pair/run/set */
+.okey-tile.is-melded{border-color:#65c7a3;box-shadow:0 4px 0 #397e68,0 0 0 2px #65c7a344}
+.okey-tile.is-melded.is-selected{outline-color:#65c7a3;box-shadow:0 10px 0 #397e68,0 0 0 5px #65c7a344}
