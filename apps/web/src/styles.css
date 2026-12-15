@@ -127,3 +127,6 @@
  .okey-tile{flex:0 0 54px;min-width:54px;height:78px;scroll-snap-align:center}
  .okey-action-row{position:relative;z-index:3}
 }
+
+.okey-turn-banner.is-finished{border-color:#8babc8;background:linear-gradient(110deg,#142e4c,#0c2039);color:#e7f2ff}
+.okey-turn-banner.is-finished .okey-turn-pulse{background:#8da8c5;box-shadow:none}
