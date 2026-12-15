@@ -84,34 +84,39 @@ Deno.serve(async (req: Request) => {
 
     if (!state) return json({ error: "Game has not started" }, action === "state" ? 200 : 409);
     if (action === "state") {
-      // Recover/advance bot turns whenever a player refreshes the table.
+      // Advance at most one bot action per poll, with a persisted human-like think interval.
       let advanced = false;
-      let botSafety = 0;
-      while (state.phase === "playing" && botSafety++ < 3) {
-        const bot: any = state.players.find((p: any) => p.seat === state!.currentSeat);
-        if (!bot?.isBot) break;
-        const hand: Tile[] = state.hands[bot.userId] ?? [];
-        const top = state.discard.at(-1);
-        const takeDiscard = botShouldTakeDiscard(hand, top, state.joker);
-        const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
-        if (!drawn) {
-          state.phase = "finished";
-          state.winnerId = null;
+      const bot: any = state.players.find((p: any) => p.seat === state!.currentSeat);
+      if (state.phase === "playing" && bot?.isBot) {
+        const now = Date.now();
+        const nextActionAt = Number((state as any).botNextActionAt ?? 0);
+        if (!nextActionAt) {
+          (state as any).botNextActionAt = now + 1800;
           advanced = true;
-          break;
+        } else if (now >= nextActionAt) {
+          const hand: Tile[] = state.hands[bot.userId] ?? [];
+          const top = state.discard.at(-1);
+          const takeDiscard = botShouldTakeDiscard(hand, top, state.joker);
+          const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
+          if (!drawn) {
+            state.phase = "finished";
+            state.winnerId = null;
+          } else {
+            hand.push(drawn);
+            const discardIndex = chooseBotDiscardIndex(hand, state.joker);
+            const [discarded] = hand.splice(discardIndex, 1);
+            state.discard.push(discarded);
+            if (canWin(hand, state.indicator, state.joker)) {
+              state.phase = "finished";
+              state.winnerId = bot.userId;
+            } else {
+              state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
+              state.turnNumber += 1;
+              (state as any).botNextActionAt = now + 1800 + Math.floor(Math.random() * 1201);
+            }
+          }
+          advanced = true;
         }
-        hand.push(drawn);
-        const discardIndex = chooseBotDiscardIndex(hand, state.joker);
-        const [discarded] = hand.splice(discardIndex, 1);
-        state.discard.push(discarded);
-        advanced = true;
-        if (canWin(hand, state.indicator, state.joker)) {
-          state.phase = "finished";
-          state.winnerId = bot.userId;
-          break;
-        }
-        state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
-        state.turnNumber += 1;
       }
       if (advanced) {
         const nextVersion = Number(stored.version) + 1;
