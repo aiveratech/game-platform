@@ -83,7 +83,58 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!state) return json({ error: "Game has not started" }, action === "state" ? 200 : 409);
-    if (action === "state") return json({ state: publicView(state, userId) });
+    if (action === "state") {
+      // Recover/advance bot turns whenever a player refreshes the table.
+      let advanced = false;
+      let botSafety = 0;
+      while (state.phase === "playing" && botSafety++ < 3) {
+        const bot: any = state.players.find((p: any) => p.seat === state!.currentSeat);
+        if (!bot?.isBot) break;
+        const hand: Tile[] = state.hands[bot.userId] ?? [];
+        const score = (tile: Tile) => {
+          if (tile.kind === "fake" || (tile.color === state!.joker.color && tile.number === state!.joker.number)) return 100;
+          const others = hand.filter((other) => other.id !== tile.id);
+          const duplicate = others.some((other) => other.kind === "normal" && tile.kind === "normal" && other.color === tile.color && other.number === tile.number);
+          const neighbors = others.filter((other) => other.kind === "normal" && other.color === tile.color && Math.abs(other.number - tile.number) <= 2).length;
+          const sameNumber = others.filter((other) => other.kind === "normal" && other.number === tile.number && other.color !== tile.color).length;
+          return (duplicate ? 5 : 0) + neighbors * 3 + sameNumber * 2;
+        };
+        const top = state.discard.at(-1);
+        const weakest = hand.length ? Math.min(...hand.map(score)) : -1;
+        const takeDiscard = Boolean(top && score(top) > weakest);
+        const drawn = takeDiscard ? state.discard.pop() : state.wall.pop();
+        if (!drawn) {
+          state.phase = "finished";
+          state.winnerId = null;
+          advanced = true;
+          break;
+        }
+        hand.push(drawn);
+        const discardIndex = hand.reduce((worst, tile, index, all) =>
+          score(tile) < score(all[worst]) ? index : worst, 0);
+        const [discarded] = hand.splice(discardIndex, 1);
+        state.discard.push(discarded);
+        advanced = true;
+        if (canWin(hand, state.indicator, state.joker)) {
+          state.phase = "finished";
+          state.winnerId = bot.userId;
+          break;
+        }
+        state.currentSeat = state.currentSeat === 4 ? 1 : state.currentSeat + 1;
+        state.turnNumber += 1;
+      }
+      if (advanced) {
+        const nextVersion = Number(stored.version) + 1;
+        const { data: updated, error: saveError } = await admin.from("okey_game_states")
+          .update({ state, version: nextVersion, updated_at: new Date().toISOString() })
+          .eq("session_id", sessionId).eq("version", stored.version).select("version").maybeSingle();
+        if (saveError || !updated) return json({ error: "Bot hamlesi eşzamanlı değişiklik nedeniyle kaydedilemedi; yenileyin." }, 409);
+        await admin.from("game_sessions").update(state.phase === "finished"
+          ? { status: "finished", finished_at: new Date().toISOString(), state_version: nextVersion }
+          : { state_version: nextVersion }).eq("id", sessionId);
+      }
+      return json({ state: publicView(state, userId) });
+    }
     if (state.phase === "finished") return json({ error: "Game has finished", state: publicView(state, userId) }, 409);
     const current = state.players.find((p: any) => p.seat === state!.currentSeat);
     if (!current || current.userId !== userId) return json({ error: "It is not your turn" }, 403);
