@@ -193,3 +193,6 @@ html,body,#root{width:100%;max-width:100%;min-width:0;overflow-x:clip}
 /* Visually distinguish tiles assigned to a hand-built pair/run/set */
 .okey-tile.is-melded{border-color:#65c7a3;box-shadow:0 4px 0 #397e68,0 0 0 2px #65c7a344}
 .okey-tile.is-melded.is-selected{outline-color:#65c7a3;box-shadow:0 10px 0 #397e68,0 0 0 5px #65c7a344}
+
+/* Keep the lifted tile from masking the tile or meld underneath the finger. */
+.okey-tile.is-dragging{pointer-events:none}
